@@ -127,6 +127,33 @@ export const QMK_EFFECTS = [
 ].map(([id,name,description,category,aulaMode])=>({id,name,description,category,aulaMode}));
 
 
+/** Normalize a six-digit HEX colour. A leading # is optional. */
+export function normalizeHexColor(value) {
+  const text = String(value ?? '').trim();
+  const body = text.startsWith('#') ? text.slice(1) : text;
+  return /^[0-9a-fA-F]{6}$/.test(body) ? `#${body.toUpperCase()}` : null;
+}
+
+/** Keep only well-formed, uniquely identified user palettes with five colours. */
+export function sanitizeCustomPalettes(value) {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set();
+  const result = [];
+  for (const item of value.slice(0, 100)) {
+    if (!item || typeof item !== 'object' || !Array.isArray(item.colors) || item.colors.length !== 5) continue;
+    const name = String(item.name ?? '').trim().slice(0, 32);
+    const colors = item.colors.map(normalizeHexColor);
+    if (!name || colors.some(color => !color)) continue;
+    let id = String(item.id ?? '').trim().slice(0, 64);
+    if (!id) continue;
+    if (!id.startsWith('user-')) id = `user-${id}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    result.push({ id, name, description: 'Custom five-colour palette', colors });
+  }
+  return result;
+}
+
 // Curated multi-stop palettes designed for dark keycaps. The custom picker
 // remains available as a single-colour source when paletteId is 'custom'.
 export const COLOR_PALETTES = [
