@@ -34,4 +34,16 @@ assert.match(app, /sanitizeCustomPalettes\(profile\.effectLab\?\.customPalettes/
 assert.match(app, /state\.effectLab\.customPalettes\.push\(palette\)/);
 assert.match(app, /syncCustomPaletteEditor\(\)/);
 assert.match(app, /effectLab:\{\.\.\.structuredClone\(state\.effectLab\)/, 'profile snapshots must deep-copy custom palette data');
-console.log('PASS: HEX validation, exactly five colours, editor wiring, persistence and profile support.');
+
+const desktopIndex = await readFile(new URL('./index.html', import.meta.url), 'utf8');
+const webIndex = await readFile(new URL('./web/index.html', import.meta.url), 'utf8');
+for (const [label, html] of [['desktop', desktopIndex], ['web', webIndex]]) {
+  assert.match(html, /id="effectColorHex"/, `${label} native base-colour HEX input must exist`);
+  assert.match(html, /aria-label="Custom base colour HEX"/, `${label} HEX input must have an accessible label`);
+}
+assert.match(app, /\$\('effectColorHex'\)\.addEventListener\('input'/, 'HEX typing must update the selected base colour');
+assert.match(app, /normalizeHexColor\(e\.target\.value\)/, 'HEX input must validate six-digit codes');
+assert.match(app, /e\.currentTarget\.blur\(\)/, 'Enter must commit the typed HEX code');
+assert.match(app, /\$\('effectColorHex'\)\.value=state\.lighting\.color\.toUpperCase\(\)/, 'HEX field must stay synced after state restore');
+
+console.log('PASS: HEX validation, custom palettes, native base-colour HEX entry, persistence and profile support.');
