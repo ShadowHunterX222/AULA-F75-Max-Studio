@@ -30,6 +30,7 @@ let driver;
 let effectRaf = 0;
 let desktopWindowFocused = true;
 let effectActivity = new Map();
+let heldReactiveKeys = new Set();
 let hardwareEffectRunning = false;
 let hardwareEffectTask = null;
 let lightingKeyNodes = new Map();
@@ -183,9 +184,19 @@ function renderModes() {
   });
 }
 function isReactiveEffect(){ return effectDefinition().category==='reactive'; }
-function recordReactiveActivity(hidUsage){
+function recordReactiveActivity(hidUsage, isDown=true){
   const lightIndex=lightIndexByHidUsage.get(Number(hidUsage));
-  if(lightIndex!==undefined) effectActivity.set(lightIndex,performance.now());
+  if(lightIndex===undefined)return;
+  const now=performance.now();
+  if(isDown)heldReactiveKeys.add(lightIndex);
+  else heldReactiveKeys.delete(lightIndex);
+  // A release starts a short, clean tail; a held key stays fully active until
+  // its key-up arrives. No fixed multi-second decay is retained.
+  effectActivity.set(lightIndex,now);
+}
+function clearReactiveActivity(){
+  effectActivity.clear();
+  heldReactiveKeys.clear();
 }
 function syncDesktopReactiveCapture(){
   const enabled=Boolean(window.aulaDesktop?.isDesktop && hardwareEffectRunning && isReactiveEffect());
@@ -208,8 +219,12 @@ function registerDesktopWindowFocus(){
 }
 function registerDesktopReactiveInput(){
   window.aulaDesktop?.onGlobalKeydown?.(hidUsage=>{
-    if(hardwareEffectRunning && isReactiveEffect()) recordReactiveActivity(hidUsage);
+    if(hardwareEffectRunning && isReactiveEffect()) recordReactiveActivity(hidUsage,true);
   });
+  window.aulaDesktop?.onGlobalKeyup?.(hidUsage=>{
+    if(hardwareEffectRunning && isReactiveEffect()) recordReactiveActivity(hidUsage,false);
+  });
+  window.aulaDesktop?.onGlobalKeysCleared?.(clearReactiveActivity);
   window.aulaDesktop?.onReactiveInputStatus?.(({active,error})=>{
     if(active) log('Global reactive input enabled. Only key positions are used; typed text is not recorded.','ok');
     else if(error) { log(`Global reactive input unavailable: ${error}`,'error'); toast('Reactive input listener unavailable. See Activity Log.','error'); }
@@ -396,7 +411,7 @@ function paintEffectPreviewFrame(frame){
 }
 function renderEffectPreviewFrame(now){
   if(!keys.length) return;
-  const frame=renderQmkEffectFrame({effectId:state.effectLab.selected,keys,timeMs:now,color:state.lighting.color,...effectRenderOptions(),activity:effectActivity,paletteColors:paletteColors()});
+  const frame=renderQmkEffectFrame({effectId:state.effectLab.selected,keys,timeMs:now,color:state.lighting.color,...effectRenderOptions(),activity:effectActivity,heldReactiveKeys,paletteColors:paletteColors()});
   paintEffectPreviewFrame(frame);
 }
 function effectPreviewLoop(now){
@@ -407,6 +422,7 @@ function effectPreviewLoop(now){
 function stopEffectPreview(){
   state.effectLab.preview=false;
   hardwareEffectRunning=false;
+  clearReactiveActivity();
   syncDesktopReactiveCapture();
   if(effectRaf) cancelAnimationFrame(effectRaf);
   effectRaf=0;
@@ -434,7 +450,7 @@ async function hardwareEffectLoop() {
     const frameStart=performance.now();
     // Produce numeric RGB directly for HID: no CSS string formatting and no
     // per-frame regex parsing. The same frame is reused for the UI preview.
-    const frame=renderQmkEffectFrame({effectId:state.effectLab.selected,keys,timeMs:frameStart,color:state.lighting.color,...effectRenderOptions(),activity:effectActivity,paletteColors:paletteColors(),outputFormat:'rgb'});
+    const frame=renderQmkEffectFrame({effectId:state.effectLab.selected,keys,timeMs:frameStart,color:state.lighting.color,...effectRenderOptions(),activity:effectActivity,heldReactiveKeys,paletteColors:paletteColors(),outputFormat:'rgb'});
     // Painting 82 DOM keys at the USB frame rate can add renderer jitter.
     // Keep the physical stream at its stable cadence and refresh the optional
     // on-screen preview at up to 10 FPS while hardware streaming.
@@ -479,6 +495,7 @@ async function toggleHardwareEffect() {
   if(!driver.connected) return toast('Connect the F75 Max by USB-C or its paired 2.4 GHz receiver first.','error');
   if(!driver.supportsRealtimeStream) return toast('2.4 GHz mode supports the keyboard’s built-in lighting modes, but not the 120 PC-rendered live-stream effects. Use the Lighting tab to apply one of the 20 native modes, or connect by USB-C for live Studio effects.','error');
   const reactivePrivacy=isReactiveEffect()?(window.aulaDesktop?.isDesktop?`\n\nReactive input permission: this effect needs a global Windows keyboard listener while the effect is active, even when Studio is minimized or another app is focused. It listens to keyboard events from any keyboard attached to this PC, converts supported key positions to F75 Max LED indices, and does not record or store typed text. Stopping the effect disables the listener.`:`\n\nBrowser reactive input: this effect detects supported key positions only while this AULA Studio tab is focused. It cannot listen to keys typed in other applications or capture keystrokes globally. It does not record or store typed text. Keep this page focused while testing reactive effects.`):'';
+  clearReactiveActivity();
   showRisk(`This uses AULA's built-in Real-time Lighting mode. Studio first enters host-control mode once using the captured 04 18 → 04 28 → host clock block → 04 02 setup. Then each animation frame uses the vendor's steady-state 04 20 header, eight 64-byte colour blocks (512 bytes total, packed in visual order), and 04 02 frame commit. It does not use the persistent 04 23 per-key palette write or send 04 18 / 04 F0 on every frame. The packet order is adapted from captures for the 0C45:800A family and uses the supplied F75 Max 82-key layout. Stop the stream to restore native AULA lighting.${reactivePrivacy}`,async()=>{
     await driver.enterRealtimePreview();
     hardwareEffectRunning=true;
@@ -510,13 +527,13 @@ async function useClosestNativeEffect(){
   toast(`${effect.name} mapped to AULA ${MODES[effect.aulaMode][0]}. Press Apply to keyboard to send it.`);
 }
 function capturePreviewTyping(event){
-  if(!state.effectLab.preview) return;
+  if(!state.effectLab.preview || !isReactiveEffect()) return;
   // The desktop global hook covers keys while another app is focused. Skip
   // window key events during hardware streaming so each press is counted once.
   if(hardwareEffectRunning && window.aulaDesktop?.isDesktop) return;
   if(event.target && /INPUT|TEXTAREA|SELECT|BUTTON/.test(event.target.tagName)) return;
   const usage=reactiveInputMap.browserCodeToHidUsage?.[event.code];
-  if(Number.isInteger(usage)) recordReactiveActivity(usage);
+  if(Number.isInteger(usage)) recordReactiveActivity(usage,event.type!=='keyup');
 }
 
 function syncLightingUI() {
@@ -794,6 +811,7 @@ function wireEvents() {
   $('useNativeEffect').addEventListener('click',useClosestNativeEffect);
   $('effectColor').addEventListener('input',()=>{if(state.effectLab.preview)renderEffectPreviewFrame(performance.now());});
   window.addEventListener('keydown',capturePreviewTyping);
+  window.addEventListener('keyup',capturePreviewTyping);
   $('openCustom').addEventListener('click',()=>{customEditing=!customEditing;if(customEditing){addCustomTools();toast('Per-key editor ready. Select keys on the keyboard.');}else $('keyColorTools')?.remove();renderKeyboard('lightingKeyboard','lighting');});
   document.querySelectorAll('.layer-segment button').forEach(b=>b.addEventListener('click',()=>setSelectedLayer(b.dataset.layer)));
   $('actionType').addEventListener('change',syncActionFields);
