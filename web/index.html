@@ -23,7 +23,7 @@
       </nav>
       <div class="nav-label second-label">LIBRARY</div>
       <nav class="side-nav"><button class="nav-item" data-tab="profiles"><span class="nav-icon">▣</span>Profiles <span class="nav-arrow">›</span></button></nav>
-      <div class="sidebar-bottom"><div class="usb-note"><span class="usb-glyph">↯</span><div><strong>USB-C + 2.4 GHz supported</strong><small>Bluetooth configuration is not exposed by the stock firmware.</small></div></div><div class="sidebar-version">AULA Studio <span>0.10.0 · Browser WebHID Driver</span></div></div>
+      <div class="sidebar-bottom"><div class="usb-note"><span class="usb-glyph">↯</span><div><strong>USB-C + 2.4 GHz supported</strong><small>Bluetooth configuration is not exposed by the stock firmware.</small></div></div><div class="sidebar-version">AULA Studio <span>0.10.1 · Browser WebHID Driver</span></div></div>
     </aside>
 
     <main class="main-area">
@@ -44,7 +44,7 @@
           </div>
           <div class="panel controls-panel">
             <div class="panel-head"><div><h2>Native colour &amp; motion</h2><p>These speed and brightness settings apply to the 20 built-in AULA modes</p></div><span class="edit-chip">● CUSTOMIZE</span></div>
-            <div class="field-block"><div class="field-title"><label for="effectColor">Custom base colour</label><span id="colorHex">#9B82FF</span></div><div class="color-row"><input id="effectColor" type="color" value="#9b82ff"><div class="swatches" id="swatches"><button data-color="#9B82FF" style="--sw:#9B82FF" aria-label="Purple"></button><button data-color="#55D6BE" style="--sw:#55D6BE" aria-label="Mint"></button><button data-color="#FF8C69" style="--sw:#FF8C69" aria-label="Coral"></button><button data-color="#69A7FF" style="--sw:#69A7FF" aria-label="Blue"></button><button data-color="#F5CB5C" style="--sw:#F5CB5C" aria-label="Gold"></button><button data-color="#FFFFFF" style="--sw:#FFFFFF" aria-label="White"></button></div></div></div>
+            <div class="field-block"><div class="field-title"><label for="effectColor">Custom base colour</label><input id="effectColorHex" class="colour-hex-input" type="text" value="#9B82FF" maxlength="7" inputmode="text" autocomplete="off" spellcheck="false" aria-label="Custom base colour HEX" placeholder="#RRGGBB"></div><div class="color-row"><input id="effectColor" type="color" value="#9b82ff"><div class="swatches" id="swatches"><button data-color="#9B82FF" style="--sw:#9B82FF" aria-label="Purple"></button><button data-color="#55D6BE" style="--sw:#55D6BE" aria-label="Mint"></button><button data-color="#FF8C69" style="--sw:#FF8C69" aria-label="Coral"></button><button data-color="#69A7FF" style="--sw:#69A7FF" aria-label="Blue"></button><button data-color="#F5CB5C" style="--sw:#F5CB5C" aria-label="Gold"></button><button data-color="#FFFFFF" style="--sw:#FFFFFF" aria-label="White"></button></div></div></div>
             <div class="field-block"><div class="field-title"><label for="brightness">Native brightness</label><output id="brightnessVal">5 / 5</output></div><input class="range" id="brightness" type="range" min="0" max="5" value="5"></div>
             <div class="field-block"><div class="field-title"><label for="speed">Native animation speed</label><output id="speedVal">3 / 5</output></div><input class="range" id="speed" type="range" min="0" max="5" value="3"></div>
             <div class="toggle-line"><div><strong>Native firmware rainbow</strong><small>For the 20 built-in AULA modes</small></div><label class="switch"><input type="checkbox" id="rainbow"><span></span></label></div>
