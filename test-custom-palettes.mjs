@@ -33,5 +33,5 @@ for (const path of ['./index.html', './web/index.html']) {
 assert.match(app, /sanitizeCustomPalettes\(profile\.effectLab\?\.customPalettes/);
 assert.match(app, /state\.effectLab\.customPalettes\.push\(palette\)/);
 assert.match(app, /syncCustomPaletteEditor\(\)/);
-assert.match(app, /effectLab:\{\.\.\.state\.effectLab/);
+assert.match(app, /effectLab:\{\.\.\.structuredClone\(state\.effectLab\)/, 'profile snapshots must deep-copy custom palette data');
 console.log('PASS: HEX validation, exactly five colours, editor wiring, persistence and profile support.');
