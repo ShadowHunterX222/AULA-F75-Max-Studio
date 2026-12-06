@@ -694,7 +694,7 @@ function syncSettings() {
   $('disableWin').checked=!!state.settings.disableWin;$('disableAltF4').checked=!!state.settings.disableAltF4;$('disableAltTab').checked=!!state.settings.disableAltTab;$('fnToggle').checked=!!state.settings.fnToggle;$('sleepOption').value=String(state.settings.sleep);$('responseOption').value=String(state.settings.response);
 }
 function snapshot() {
-  return {format:'aula-f75-studio-profile',version:2,ledMapVersion:2,model:'AULA F75 Max',savedAt:new Date().toISOString(),lighting:{...state.lighting},perKeyColors:{...state.perKeyColors},keymaps:structuredClone(state.keymaps),macros:structuredClone(state.macros),settings:{...state.settings},effectLab:{...state.effectLab,preview:false}};
+  return {format:'aula-f75-studio-profile',version:2,ledMapVersion:2,model:'AULA F75 Max',savedAt:new Date().toISOString(),lighting:{...state.lighting},perKeyColors:{...state.perKeyColors},keymaps:structuredClone(state.keymaps),macros:structuredClone(state.macros),settings:{...state.settings},effectLab:{...structuredClone(state.effectLab),preview:false}};
 }
 function applySnapshot(profile) {
   if(!profile||profile.model!=='AULA F75 Max'||profile.format!=='aula-f75-studio-profile')throw new Error('This file is not an AULA F75 Max Studio profile.');
