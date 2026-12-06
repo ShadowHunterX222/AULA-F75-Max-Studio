@@ -59,6 +59,7 @@ function notifyReactiveInputStatus(active, error = '') {
 
 function stopReactiveKeyboardCapture() {
   reactiveCaptureEnabled = false;
+  if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send('desktop:global-keys-cleared');
   if (reactiveHook && reactiveHookStarted) {
     try { reactiveHook.stop(); } catch (error) { mainLog(`Global keyboard hook stop warning: ${error?.message || error}`); }
   }
@@ -104,15 +105,19 @@ function startReactiveKeyboardCapture() {
         throw new Error('The uiohook-napi native keyboard listener did not expose its expected API. Rebuild the desktop app dependencies.');
       }
       if (!reactiveHookListenerInstalled) {
-        reactiveHook.on('keydown', event => {
+        const forwardKeyPosition = (event, isDown) => {
           if (!reactiveCaptureEnabled) return;
           const name = reactiveHookKeyNameByCode?.get(Number(event?.keycode));
           const hidUsage = REACTIVE_INPUT_MAP.uiohookNameToHidUsage?.[name];
           if (!Number.isInteger(hidUsage)) return;
           if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed()) return;
-          // Send only a layout usage number, never text, modifiers, or a key log.
-          mainWindow.webContents.send('desktop:global-keydown', { hidUsage });
-        });
+          // Forward every mapped key transition, not text or a key log. This
+          // keeps simultaneous held keys independent and gives the renderer a
+          // real release edge instead of relying on a long timeout.
+          mainWindow.webContents.send(isDown ? 'desktop:global-keydown' : 'desktop:global-keyup', { hidUsage });
+        };
+        reactiveHook.on('keydown', event => forwardKeyPosition(event, true));
+        reactiveHook.on('keyup', event => forwardKeyPosition(event, false));
         reactiveHookListenerInstalled = true;
       }
     }
