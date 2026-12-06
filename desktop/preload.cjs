@@ -46,6 +46,20 @@ contextBridge.exposeInMainWorld('aulaDesktop', Object.freeze({
     ipcRenderer.on('desktop:global-keydown', listener);
     return () => ipcRenderer.removeListener('desktop:global-keydown', listener);
   },
+  onGlobalKeyup(callback) {
+    const listener = (_event, payload) => {
+      if (typeof callback === 'function') callback(Number(payload?.hidUsage));
+    };
+    ipcRenderer.on('desktop:global-keyup', listener);
+    return () => ipcRenderer.removeListener('desktop:global-keyup', listener);
+  },
+  onGlobalKeysCleared(callback) {
+    const listener = () => {
+      if (typeof callback === 'function') callback();
+    };
+    ipcRenderer.on('desktop:global-keys-cleared', listener);
+    return () => ipcRenderer.removeListener('desktop:global-keys-cleared', listener);
+  },
   onReactiveInputStatus(callback) {
     const listener = (_event, payload) => {
       if (typeof callback === 'function') callback({ active: Boolean(payload?.active), error: String(payload?.error || '') });
