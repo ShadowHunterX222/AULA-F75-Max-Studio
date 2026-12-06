@@ -1,5 +1,5 @@
 import { AulaHID, buildRemapTable, buildMacroBuffer, REALTIME_FRAME_MS } from './protocol.js';
-import { QMK_EFFECTS, COLOR_PALETTES, renderQmkEffectFrame } from './effects.js';
+import { QMK_EFFECTS, COLOR_PALETTES, renderQmkEffectFrame, normalizeHexColor, sanitizeCustomPalettes } from './effects.js';
 
 const $ = id => document.getElementById(id);
 const MODES = [
@@ -33,6 +33,7 @@ let effectActivity = new Map();
 let hardwareEffectRunning = false;
 let hardwareEffectTask = null;
 let lightingKeyNodes = new Map();
+let editingCustomPaletteId = null;
 // Reactive-input lookup tables are populated during init() from the bundled
 // layout and key-map JSON. Declare them before init so startup cannot throw.
 let reactiveInputMap = { browserCodeToHidUsage: {}, uiohookNameToHidUsage: {} };
@@ -40,7 +41,7 @@ let lightIndexByHidUsage = new Map();
 
 const state = {
   lighting: {...DEFAULT_LIGHT}, perKeyColors:{}, lightingSelection:[],
-  keymaps:{base:{}, fn:{}}, macros:[], settings:{...DEFAULT_SETTINGS}, profiles:[], effectLab:{selected:'cycle_all', palette:'aurora', speedPercent:100, brightnessPercent:115, brightnessAuto:true, controlsByEffect:{}, preview:false}
+  keymaps:{base:{}, fn:{}}, macros:[], settings:{...DEFAULT_SETTINGS}, profiles:[], effectLab:{selected:'cycle_all', palette:'aurora', speedPercent:100, brightnessPercent:115, brightnessAuto:true, controlsByEffect:{}, customPalettes:[], preview:false}
 };
 
 function log(message, kind='info') {
@@ -85,6 +86,7 @@ function loadState() {
       state.settings={...DEFAULT_SETTINGS,...(saved.settings||{})};
       state.effectLab={selected:'cycle_all',palette:'aurora',speedPercent:100,brightnessPercent:115,brightnessAuto:true,controlsByEffect:{},...(saved.effectLab||{}),preview:false};
       state.effectLab.controlsByEffect=state.effectLab.controlsByEffect||{};
+      state.effectLab.customPalettes=sanitizeCustomPalettes(state.effectLab.customPalettes);
     }
   } catch(e){ console.warn('Saved state could not be read',e); }
 }
@@ -214,20 +216,95 @@ function registerDesktopReactiveInput(){
   });
 }
 
-function selectedPalette(){return COLOR_PALETTES.find(p=>p.id===state.effectLab.palette)||COLOR_PALETTES[0];}
+function selectedPalette(){
+  return COLOR_PALETTES.find(p=>p.id===state.effectLab.palette) ||
+    state.effectLab.customPalettes.find(p=>p.id===state.effectLab.palette) ||
+    COLOR_PALETTES[0];
+}
 function paletteColors(){const p=selectedPalette();return p.id==='custom'?[]:p.colors;}
+function paletteColorDefaults(){
+  const p=selectedPalette();
+  return p.id==='custom'?COLOR_PALETTES.find(item=>item.id==='aurora').colors:p.colors;
+}
+function syncCustomPaletteEditor(){
+  const selected=selectedPalette();
+  const editable=state.effectLab.customPalettes.find(p=>p.id===selected.id);
+  editingCustomPaletteId=editable?.id||null;
+  const colors=editable?.colors||paletteColorDefaults();
+  const name=$('customPaletteName');
+  if(name)name.value=editable?.name||'';
+  for(let i=0;i<5;i++){
+    const color=$(`customPaletteColor${i+1}`),hex=$(`customPaletteHex${i+1}`);
+    const value=normalizeHexColor(colors[i])||'#FFFFFF';
+    if(color)color.value=value.toLowerCase();
+    if(hex){hex.value=value;hex.classList.remove('invalid');}
+  }
+  const remove=$('deleteCustomPalette'),save=$('saveCustomPalette');
+  if(remove)remove.disabled=!editingCustomPaletteId;
+  if(save)save.textContent=editingCustomPaletteId?'Update selected palette':'Save 5-colour palette';
+}
 function renderPaletteGrid(){
   const host=$('paletteGrid');if(!host)return;host.replaceChildren();
-  COLOR_PALETTES.forEach(p=>{
+  const palettes=[...COLOR_PALETTES.filter(p=>p.id!=='custom'),...state.effectLab.customPalettes,COLOR_PALETTES.find(p=>p.id==='custom')].filter(Boolean);
+  palettes.forEach(p=>{
     const b=document.createElement('button');b.type='button';b.className='palette-card'+(state.effectLab.palette===p.id?' active':'');b.dataset.paletteId=p.id;b.title=p.description;
     const strip=document.createElement('span');strip.className='palette-strip';
-    const colors=p.colors.length?p.colors:[state.lighting.color];p.colors.length?colors.forEach(c=>{const i=document.createElement('i');i.style.background=c;strip.append(i);}):(()=>{const i=document.createElement('i');i.style.background=state.lighting.color;strip.append(i);})();
-    const name=document.createElement('strong');name.textContent=p.name;const desc=document.createElement('small');desc.textContent=p.description;
-    b.append(strip,name,desc);b.addEventListener('click',()=>{state.effectLab.palette=p.id;renderPaletteGrid();saveState();if($('effectPreviewStatus'))$('effectPreviewStatus').textContent=`Palette · ${p.name}`;if(state.effectLab.preview)renderEffectPreviewFrame(performance.now());});host.append(b);
+    const colors=p.colors.length?p.colors:[state.lighting.color];colors.forEach(c=>{const i=document.createElement('i');i.style.background=c;strip.append(i);});
+    const name=document.createElement('strong');name.textContent=p.name;
+    const desc=document.createElement('small');desc.textContent=p.description;
+    b.append(strip,name,desc);
+    b.addEventListener('click',()=>{
+      state.effectLab.palette=p.id;renderPaletteGrid();syncCustomPaletteEditor();saveState();
+      if($('effectPreviewStatus'))$('effectPreviewStatus').textContent=`Palette · ${p.name}`;
+      if(state.effectLab.preview)renderEffectPreviewFrame(performance.now());
+    });
+    host.append(b);
   });
   const active=$('paletteActiveName');if(active)active.textContent=selectedPalette().name;
 }
-
+function newCustomPaletteId(){
+  let id;
+  do{id=`user-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,8)}`;}
+  while(state.effectLab.customPalettes.some(p=>p.id===id));
+  return id;
+}
+function saveCustomPaletteFromEditor(){
+  const name=$('customPaletteName').value.trim();
+  if(!name){$('customPaletteName').focus();throw new Error('Enter a name for this palette.');}
+  const colors=[];
+  for(let i=1;i<=5;i++){
+    const field=$(`customPaletteHex${i}`),normalized=normalizeHexColor(field.value);
+    if(!normalized){field.classList.add('invalid');field.focus();throw new Error(`Colour ${i} must be a six-digit HEX value, such as #A1B2C3.`);}
+    field.value=normalized;field.classList.remove('invalid');colors.push(normalized);
+  }
+  const id=editingCustomPaletteId||newCustomPaletteId();
+  const palette={id,name,description:'Custom five-colour palette',colors};
+  const existing=state.effectLab.customPalettes.findIndex(p=>p.id===id);
+  if(existing>=0)state.effectLab.customPalettes[existing]=palette;
+  else state.effectLab.customPalettes.push(palette);
+  state.effectLab.palette=id;saveState();renderPaletteGrid();syncCustomPaletteEditor();
+  if(state.effectLab.preview)renderEffectPreviewFrame(performance.now());
+  if(hardwareEffectRunning)$('effectPreviewStatus').textContent=`Using palette · ${name}`;
+  toast(`Palette “${name}” saved with five colours.`,'ok');
+}
+function deleteSelectedCustomPalette(){
+  if(!editingCustomPaletteId)return;
+  const palette=state.effectLab.customPalettes.find(p=>p.id===editingCustomPaletteId);
+  state.effectLab.customPalettes=state.effectLab.customPalettes.filter(p=>p.id!==editingCustomPaletteId);
+  if(state.effectLab.palette===editingCustomPaletteId)state.effectLab.palette='aurora';
+  editingCustomPaletteId=null;saveState();renderPaletteGrid();syncCustomPaletteEditor();
+  if(state.effectLab.preview)renderEffectPreviewFrame(performance.now());
+  toast(`Palette “${palette?.name||'Custom palette'}” deleted.`);
+}
+function startNewCustomPalette(){
+  editingCustomPaletteId=null;$('customPaletteName').value='';
+  const defaults=COLOR_PALETTES.find(p=>p.id==='aurora').colors;
+  for(let i=0;i<5;i++){
+    $(`customPaletteColor${i+1}`).value=defaults[i].toLowerCase();
+    const field=$(`customPaletteHex${i+1}`);field.value=defaults[i];field.classList.remove('invalid');
+  }
+  $('deleteCustomPalette').disabled=true;$('saveCustomPalette').textContent='Save 5-colour palette';$('customPaletteName').focus();
+}
 function renderQmkEffectCards() {
   const host=$('qmkEffectGrid'); if(!host) return;
   const query=($('effectSearch').value||'').trim().toLowerCase();
@@ -621,8 +698,8 @@ function snapshot() {
 }
 function applySnapshot(profile) {
   if(!profile||profile.model!=='AULA F75 Max'||profile.format!=='aula-f75-studio-profile')throw new Error('This file is not an AULA F75 Max Studio profile.');
-  Object.assign(state.lighting,profile.lighting||{});state.perKeyColors={...(profile.perKeyColors||{})};if(profile.ledMapVersion!==2)swapLegacyAltFnLedColors(state.perKeyColors);state.keymaps={base:{},fn:{},...(profile.keymaps||{})};state.keymaps.base=state.keymaps.base||{};state.keymaps.fn=state.keymaps.fn||{};state.macros=profile.macros||[];state.settings={...DEFAULT_SETTINGS,...(profile.settings||{})};state.effectLab={selected:profile.effectLab?.selected||'cycle_all',palette:profile.effectLab?.palette||'aurora',speedPercent:100,brightnessPercent:115,brightnessAuto:true,controlsByEffect:{},...(profile.effectLab||{}),preview:false};state.effectLab.controlsByEffect=state.effectLab.controlsByEffect||{};activateEffectControls(state.effectLab.selected);
-  saveState();syncLightingUI();syncEffectTuningUI();renderQmkEffectCards();syncSettings();renderKeyboard('keymapKeyboard','keymap');renderMacros();
+  Object.assign(state.lighting,profile.lighting||{});state.perKeyColors={...(profile.perKeyColors||{})};if(profile.ledMapVersion!==2)swapLegacyAltFnLedColors(state.perKeyColors);state.keymaps={base:{},fn:{},...(profile.keymaps||{})};state.keymaps.base=state.keymaps.base||{};state.keymaps.fn=state.keymaps.fn||{};state.macros=profile.macros||[];state.settings={...DEFAULT_SETTINGS,...(profile.settings||{})};state.effectLab={selected:profile.effectLab?.selected||'cycle_all',palette:profile.effectLab?.palette||'aurora',speedPercent:100,brightnessPercent:115,brightnessAuto:true,controlsByEffect:{},...(profile.effectLab||{}),preview:false};state.effectLab.controlsByEffect=state.effectLab.controlsByEffect||{};state.effectLab.customPalettes=sanitizeCustomPalettes(profile.effectLab?.customPalettes||[]);activateEffectControls(state.effectLab.selected);
+  saveState();syncLightingUI();syncEffectTuningUI();renderQmkEffectCards();renderPaletteGrid();syncCustomPaletteEditor();syncSettings();renderKeyboard('keymapKeyboard','keymap');renderMacros();
 }
 function downloadJson(name,obj) {
   const blob=new Blob([JSON.stringify(obj,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);
@@ -654,6 +731,23 @@ function wireEvents() {
   });
   $('effectColor').addEventListener('input',e=>{state.lighting.color=e.target.value.toUpperCase();state.effectLab.palette='custom';$('colorHex').textContent=state.lighting.color;renderPaletteGrid();saveState();if(state.effectLab.preview)renderEffectPreviewFrame(performance.now());});
   $('swatches').addEventListener('click',e=>{const b=e.target.closest('button[data-color]');if(!b)return;state.lighting.color=b.dataset.color;state.effectLab.palette='custom';syncLightingUI();renderPaletteGrid();saveState();if(state.effectLab.preview)renderEffectPreviewFrame(performance.now());});
+  document.querySelectorAll('input[data-palette-hex]').forEach(field=>{
+    const index=Number(field.dataset.paletteHex);
+    field.addEventListener('input',()=>{
+      const normalized=normalizeHexColor(field.value);
+      field.classList.toggle('invalid',Boolean(field.value.trim())&&!normalized);
+      if(normalized)$(`customPaletteColor${index}`).value=normalized.toLowerCase();
+    });
+  });
+  for(let i=1;i<=5;i++){
+    $(`customPaletteColor${i}`).addEventListener('input',event=>{
+      const field=$(`customPaletteHex${i}`);
+      field.value=event.target.value.toUpperCase();field.classList.remove('invalid');
+    });
+  }
+  $('newCustomPalette').addEventListener('click',startNewCustomPalette);
+  $('saveCustomPalette').addEventListener('click',()=>{try{saveCustomPaletteFromEditor();}catch(error){toast(error.message,'error');}});
+  $('deleteCustomPalette').addEventListener('click',deleteSelectedCustomPalette);
   $('brightness').addEventListener('input',e=>{state.lighting.brightness=Number(e.target.value);$('brightnessVal').textContent=`${e.target.value} / 5`;saveState();});
   $('speed').addEventListener('input',e=>{state.lighting.speed=Number(e.target.value);$('speedVal').textContent=`${e.target.value} / 5`;saveState();});
   $('rainbow').addEventListener('change',e=>{state.lighting.rainbow=e.target.checked;saveState();});
@@ -728,7 +822,7 @@ async function init() {
   state.effectLab.controlsByEffect=state.effectLab.controlsByEffect||{};
   if(state.effectLab.controlsByEffect[state.effectLab.selected]) activateEffectControls(state.effectLab.selected);
   else { if(state.effectLab.brightnessAuto!==false) state.effectLab.brightnessPercent=recommendedEffectBrightness(); cacheCurrentEffectControls(); }
-  syncLightingUI(); syncEffectTuningUI(); syncSettings(); renderKeyboard('keymapKeyboard','keymap'); renderMacros(); renderQmkEffectCards(); renderPaletteGrid(); wireEvents();
+  syncLightingUI(); syncEffectTuningUI(); syncSettings(); renderKeyboard('keymapKeyboard','keymap'); renderMacros(); renderQmkEffectCards(); renderPaletteGrid(); syncCustomPaletteEditor(); wireEvents();
   registerDesktopWindowFocus();
   registerDesktopReactiveInput();
   if(!window.aulaDesktop?.isDesktop) document.addEventListener('visibilitychange',()=>{
