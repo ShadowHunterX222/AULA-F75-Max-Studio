@@ -54,7 +54,7 @@ if errorlevel 1 (
 )
 echo.
 echo Build complete:
-echo   release\AULA-F75-Max-Studio-Portable-0.10.1.exe
+echo   release\AULA-F75-Max-Studio-Portable-0.10.2.exe
 echo.
 echo This is the standalone portable application. No installer or separate project files are needed to run it.
 echo.

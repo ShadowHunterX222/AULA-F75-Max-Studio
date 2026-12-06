@@ -182,6 +182,11 @@ const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 const fract=v=>v-Math.floor(v);
 const hash=n=>fract(Math.sin(n*127.1+311.7)*43758.5453123);
 
+// Reactive pulses are intentionally short; held keys remain lit until key-up.
+export const REACTIVE_ACTIVITY_TAIL_MS = 850;
+export const REACTIVE_ACTIVITY_DECAY = 5.2;
+const EMPTY_REACTIVE_SET = new Set();
+
 // Keyboard geometry is immutable after keymap.json loads. Compile it once so
 // every animation frame avoids re-scanning layout bounds and doing key.find()
 // for reactive effects.
@@ -218,9 +223,41 @@ function compiledLayout(keys) {
   rows.sort((a,b)=>a.cy-b.cy);
   const chasePath = rows.flatMap((row,index) => row.items.sort((a,b)=>index%2 ? b.cx-a.cx : a.cx-b.cx));
   const chaseIndex = new Map(chasePath.map((entry,index)=>[entry,index]));
+
+  // Precompute pairwise key geometry once. Reactive effects can have many
+  // simultaneous inputs; doing thousands of hypot/exp calls every USB frame
+  // makes the renderer needlessly expensive.
+  const count = entries.length;
+  const matrixSize = count * count;
+  const reactiveDistance = new Float32Array(matrixSize);
+  const reactiveRowDistance = new Float32Array(matrixSize);
+  const reactiveColumnDistance = new Float32Array(matrixSize);
+  const reactiveEdgeDistance = new Float32Array(matrixSize);
+  const reactiveWidths = [0.55, 0.7, 0.8, 0.85, 1, 1.2, 1.3, 1.5, 1.7, 1.9];
+  const reactiveFalloff = new Map(reactiveWidths.map(wide => [wide, new Float32Array(matrixSize)]));
+  for (const target of entries) {
+    for (const source of entries) {
+      const offset = target.i * count + source.i;
+      const dx = target.cx - source.cx;
+      const dy = target.cy - source.cy;
+      const distance = Math.hypot(dx, dy);
+      reactiveDistance[offset] = distance;
+      reactiveRowDistance[offset] = Math.abs(dy);
+      reactiveColumnDistance[offset] = Math.abs(dx);
+      reactiveEdgeDistance[offset] = Math.min(
+        distance,
+        Math.hypot(target.cx - source.cx, maxY - target.cy),
+        Math.hypot(maxX - target.cx, target.cy - source.cy)
+      );
+      for (const [wide, table] of reactiveFalloff) {
+        table[offset] = Math.exp(-distance / (48 * wide));
+      }
+    }
+  }
   cached = {
     entries, byLightIndex, chasePath, chaseIndex,
     bounds: { minX, minY, maxX, maxY, cx, cy, scale },
+    reactiveDistance, reactiveRowDistance, reactiveColumnDistance, reactiveEdgeDistance, reactiveFalloff,
   };
   layoutCache.set(keys, cached);
   return cached;
@@ -269,20 +306,43 @@ function hslRgb(h,s,l){
   return [Math.round((r+m)*255),Math.round((g+m)*255),Math.round((b+m)*255)];
 }
 
-export function renderQmkEffectFrame({effectId, keys, timeMs, color='#9B82FF', speed=3, brightness=5, brightnessScale=1, activity=new Map(), paletteColors=[], outputFormat='css'}){
+export function renderQmkEffectFrame({effectId, keys, timeMs, color='#9B82FF', speed=3, brightness=5, brightnessScale=1, activity=new Map(), heldReactiveKeys=EMPTY_REACTIVE_SET, paletteColors=[], outputFormat='css'}){
   const effect=QMK_EFFECTS.find(e=>e.id===effectId)||QMK_EFFECTS[0];
   const base=hexHue(color), t=(timeMs/1000)*(.22+Math.max(0,Number(speed)||0)*.17), b=Math.max(0,(Number(brightness)||0)/5*(Number(brightnessScale)||1));
   const paletteStops=parsedPalette(paletteColors);
   const layout=compiledLayout(keys), {entries,byLightIndex,chasePath,chaseIndex,bounds}=layout;
   const {minX,minY,maxX,maxY,cx,cy,scale}=bounds;
   const active=[];
+  const tailSeconds=REACTIVE_ACTIVITY_TAIL_MS/1000;
   for(const [idx,stamp] of activity.entries()){
-    const src=byLightIndex.get(Number(idx));
-    if(src){const age=Math.max(0,(timeMs-stamp)/1000);if(age<=2.5)active.push({src,age,decay:Math.exp(-age*2.8)});}
+    const lightIndex=Number(idx);
+    const src=byLightIndex.get(lightIndex);
+    if(!src){activity.delete(idx);continue;}
+    const held=heldReactiveKeys.has(lightIndex);
+    const age=held?0:Math.max(0,(timeMs-stamp)/1000);
+    if(held || age<=tailSeconds){
+      active.push({src,age,held,decay:held?1:Math.exp(-age*REACTIVE_ACTIVITY_DECAY)});
+    }else{
+      // Remove expired hits so old presses cannot leave a visual afterglow or
+      // waste work on every subsequent frame.
+      activity.delete(idx);
+    }
+  }
+  for(const lightIndex of heldReactiveKeys){
+    if(activity.has(lightIndex))continue;
+    const src=byLightIndex.get(Number(lightIndex));
+    if(src)active.push({src,age:0,held:true,decay:1});
   }
   const activeWave=(entry,wide=1)=>{
+    if(heldReactiveKeys.has(entry.lightIndex))return 1;
     let best=0;
-    for(const hit of active){const d=Math.hypot(entry.cx-hit.src.cx,entry.cy-hit.src.cy);best=Math.max(best,hit.decay*Math.exp(-d/(48*wide)));}
+    const falloff=layout.reactiveFalloff.get(wide);
+    const rowOffset=entry.i*entries.length;
+    for(const hit of active){
+      const attenuation=falloff?.[rowOffset+hit.src.i] ??
+        Math.exp(-layout.reactiveDistance[rowOffset+hit.src.i]/(48*wide));
+      best=Math.max(best,hit.decay*attenuation);
+    }
     return best;
   };
   const colors={};
@@ -400,9 +460,9 @@ export function renderQmkEffectFrame({effectId, keys, timeMs, color='#9B82FF', s
       case 'spiral_rainbow': {hue+=(a/(Math.PI*2)+r*8-t*.16)*360;sat=.98;v=.3+.7*wave(r*2-t*.3);break;}
       case 'reactive_afterglow': {const z=activeWave(entry,1.2);v=.02+.98*z;hue+=z*42;break;}
       case 'reactive_tap_spark': {const z=activeWave(entry,.55);v=.02+.98*Math.pow(z,2.5);hue+=z*180;break;}
-      case 'reactive_ripple_rainbow': case 'reactive_burst': case 'reactive_dots': case 'reactive_echo': {let z=0;for(const hit of active){const d=Math.hypot(keyX-hit.src.cx,keyY-hit.src.cy);const ring=effectId==='reactive_dots'?Math.abs(d-hit.age*180):Math.abs(d-hit.age*130);z=Math.max(z,Math.exp(-ring/(effectId==='reactive_dots'?8:16))*hit.decay);}v=.025+.975*z;if(effectId==='reactive_ripple_rainbow'||effectId==='reactive_echo')hue+=z*250;break;}
-      case 'reactive_edge': {let z=0;for(const hit of active){const d=Math.min(Math.hypot(keyX-hit.src.cx,keyY-hit.src.cy),Math.hypot(keyX-hit.src.cx,maxY-keyY),Math.hypot(maxX-keyX,keyY-hit.src.cy));z=Math.max(z,Math.exp(-d/45)*hit.decay);}v=.04+.96*z;break;}
-      case 'reactive_row': case 'reactive_column': {let z=0;for(const hit of active){const d=effectId==='reactive_row'?Math.abs(keyY-hit.src.cy):Math.abs(keyX-hit.src.cx);z=Math.max(z,Math.exp(-d/12)*hit.decay);}v=.03+.97*z;break;}
+      case 'reactive_ripple_rainbow': case 'reactive_burst': case 'reactive_dots': case 'reactive_echo': {let z=0;for(const hit of active){const d=layout.reactiveDistance[entry.i*entries.length+hit.src.i];const ring=effectId==='reactive_dots'?Math.abs(d-hit.age*180):Math.abs(d-hit.age*130);z=Math.max(z,Math.exp(-ring/(effectId==='reactive_dots'?8:16))*hit.decay);}v=.025+.975*z;if(effectId==='reactive_ripple_rainbow'||effectId==='reactive_echo')hue+=z*250;break;}
+      case 'reactive_edge': {let z=0;for(const hit of active){const d=layout.reactiveEdgeDistance[entry.i*entries.length+hit.src.i];z=Math.max(z,Math.exp(-d/45)*hit.decay);}v=.04+.96*z;break;}
+      case 'reactive_row': case 'reactive_column': {let z=0;for(const hit of active){const offset=entry.i*entries.length+hit.src.i;const d=effectId==='reactive_row'?layout.reactiveRowDistance[offset]:layout.reactiveColumnDistance[offset];z=Math.max(z,Math.exp(-d/12)*hit.decay);}v=.03+.97*z;break;}
       case 'reactive_neighbors': {const z=activeWave(entry,.85);v=.03+.97*z;break;}
       case 'reactive_fade': case 'reactive_glow': {const z=activeWave(entry,effectId==='reactive_glow'?1.9:1);v=.02+.98*z;hue+=z*75;break;}
       case 'reactive_spectrum': {const z=activeWave(entry,.7);v=.02+.98*z;hue+=z*340;break;}

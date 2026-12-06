@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { QMK_EFFECTS, COLOR_PALETTES, renderQmkEffectFrame } from './effects.js';
+import { QMK_EFFECTS, COLOR_PALETTES, renderQmkEffectFrame, REACTIVE_ACTIVITY_TAIL_MS } from './effects.js';
 import { readFile } from 'node:fs/promises';
 
 const keys = JSON.parse(await readFile(new URL('./keymap.json', import.meta.url), 'utf8'));
@@ -40,4 +40,37 @@ for (const effect of QMK_EFFECTS) {
   for (const idx of indexes) assert.ok(Array.isArray(rgbFrame[idx]) && rgbFrame[idx].length===3 && rgbFrame[idx].every(v=>Number.isInteger(v)&&v>=0&&v<=255),`${effect.id} must produce valid integer RGB bytes for LED ${idx}`);
 }
 
-console.log(`Effects library OK: ${QMK_EFFECTS.length} effects x ${COLOR_PALETTES.filter(p=>p.colors.length).length} palettes, ${COLOR_PALETTES.length} palette choices, ${keys.length} LED slots.`);
+
+// Reactive multi-key / ghosting regression coverage. Several keys held together
+// must all be represented in the same frame, and released keys must expire.
+assert.equal(REACTIVE_ACTIVITY_TAIL_MS, 850, 'released reactive keys should have a short afterglow');
+const simultaneousIndices = keys.filter(key=>Number(key.code)>0).slice(0,5).map(key=>Number(key.light_index));
+assert.equal(new Set(simultaneousIndices).size, 5, 'test input set must contain five distinct LED indices');
+const simultaneousActivity = new Map(simultaneousIndices.map(index=>[index,5000]));
+const heldFrame = renderQmkEffectFrame({
+  effectId:'solid_reactive_simple', keys, timeMs:5000, color:'#FF0000',
+  activity:simultaneousActivity, heldReactiveKeys:new Set(simultaneousIndices),
+  outputFormat:'rgb'
+});
+for(const index of simultaneousIndices){
+  assert.ok(heldFrame[index][0]>220, `held key LED ${index} must remain independently lit`);
+}
+
+const burstFrame = renderQmkEffectFrame({
+  effectId:'solid_reactive_simple', keys, timeMs:6000, color:'#FF0000',
+  activity:new Map(simultaneousIndices.map(index=>[index,6000])),
+  heldReactiveKeys:new Set(), outputFormat:'rgb'
+});
+for(const index of simultaneousIndices){
+  assert.ok(burstFrame[index][0]>220, `simultaneous key-down LED ${index} must be rendered`);
+}
+
+const staleActivity = new Map([[simultaneousIndices[0],5000]]);
+const staleFrame = renderQmkEffectFrame({
+  effectId:'solid_reactive_simple', keys, timeMs:6000, color:'#FF0000',
+  activity:staleActivity, heldReactiveKeys:new Set(), outputFormat:'rgb'
+});
+assert.equal(staleActivity.size,0,'released key activity must be removed after the tail');
+assert.ok(staleFrame[simultaneousIndices[0]][0]<40,'expired reactive input must return to its dark idle level');
+
+console.log(`Effects library OK: ${QMK_EFFECTS.length} effects x ${COLOR_PALETTES.filter(p=>p.colors.length).length} palettes, ${COLOR_PALETTES.length} palette choices, ${keys.length} LED slots; reactive multi-key/expiry checks passed.`);

@@ -42,4 +42,12 @@ assert.match(app, /let\s+reactiveInputMap\s*=/, 'Reactive HID map must be declar
 assert.match(app, /let\s+lightIndexByHidUsage\s*=\s*new Map\(/, 'LED lookup map must be declared before app initialization.');
 assert.match(app, /lightIndexByHidUsage=new Map\(keys\.filter\(k=>Number\(k\.code\)>0\)/, 'Renderer must translate USB HID usages to actual LED indices.');
 assert.match(app, /window\.aulaDesktop\?\.setReactiveCapture/, 'Renderer must enable global capture only for reactive hardware effects.');
+assert.match(main, /reactiveHook\.on\('keyup'/, 'Desktop hook must forward key release events.');
+assert.match(main, /desktop:global-keyup/, 'Main process must notify renderer for every key-up.');
+assert.match(main, /desktop:global-keys-cleared/, 'Stopping capture must clear any keys still marked held.');
+assert.match(preload, /onGlobalKeyup\(callback\)/, 'Preload must expose key-up transitions.');
+assert.match(preload, /onGlobalKeysCleared\(callback\)/, 'Preload must expose release-all cleanup.');
+assert.match(app, /heldReactiveKeys = new Set\(\)/, 'Renderer must support more than one simultaneously held key.');
+assert.match(app, /recordReactiveActivity\(hidUsage,false\)/, 'Renderer must turn off each key on release.');
+assert.match(app, /window\.addEventListener\('keyup',capturePreviewTyping\)/, 'Browser preview must also track key releases.');
 console.log('PASS: browser and global key maps cover all 80 host-visible F75 Max keys; Fn is firmware-internal and LED98 is a light-only placeholder; all 82 LED indices stay unique; global input is reactive-only and stop-controlled.');

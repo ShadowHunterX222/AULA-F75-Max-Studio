@@ -59,10 +59,10 @@ jobs:
       - name: Verify single EXE output
         shell: pwsh
         run: |
-          $exe = 'release/AULA-F75-Max-Studio-Portable-0.10.1.exe'
+          $exe = 'release/AULA-F75-Max-Studio-Portable-0.10.2.exe'
           if (-not (Test-Path $exe)) { throw "Expected portable EXE was not produced: $exe" }
           $executables = @(Get-ChildItem release -Filter '*.exe' -File)
-          if ($executables.Count -ne 1 -or $executables[0].Name -ne 'AULA-F75-Max-Studio-Portable-0.10.1.exe') {
+          if ($executables.Count -ne 1 -or $executables[0].Name -ne 'AULA-F75-Max-Studio-Portable-0.10.2.exe') {
             throw "Expected exactly one portable EXE, found: $($executables.Name -join ', ')"
           }
           Get-Item $exe | Select-Object Name, Length
@@ -70,8 +70,8 @@ jobs:
       - name: Upload the standalone EXE
         uses: actions/upload-artifact@v4
         with:
-          name: AULA-F75-Max-Studio-Portable-0.10.1
-          path: release/AULA-F75-Max-Studio-Portable-0.10.1.exe
+          name: AULA-F75-Max-Studio-Portable-0.10.2
+          path: release/AULA-F75-Max-Studio-Portable-0.10.2.exe
           if-no-files-found: error
           retention-days: 14
 

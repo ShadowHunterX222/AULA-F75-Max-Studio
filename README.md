@@ -1,4 +1,4 @@
-# AULA F75 Max Studio — Windows Desktop Driver v0.10.1
+# AULA F75 Max Studio — Windows Desktop Driver v0.10.2
 
 An unofficial Windows desktop configurator for the AULA F75 Max. Version 0.9.0 supports both USB-C wired mode (`VID_0C45`, `PID_800A`) and the dedicated 2.4 GHz USB receiver (`VID_05AC`, `PID_024F`). The Electron app uses WebHID and keeps PC-rendered lighting active in the system tray while wired.
 
@@ -83,6 +83,7 @@ The portable build explicitly includes and unpacks both `uiohook-napi` and `node
 - 20 native AULA hardware lighting modes over USB-C and the 2.4 GHz receiver.
 - 120 PC-rendered custom animations, including Rainbow Wave, with search, categories, preview, speed and brightness controls (USB-C wired mode).
 - Built-in colour themes plus saved, named custom palettes with exactly five colours each; enter HEX codes or use the colour pickers, and palettes are included in profile exports.
+- Reactive effects track multiple simultaneously held keys, clear each key on release, and use a short afterglow with cached keyboard geometry to reduce per-frame work.
 - Real-time per-key RGB stream using the built-in AULA frame channel (USB-C wired mode).
 - Per-key colour editor, base/Fn keymap writes and macro uploads (USB-C wired mode).
 - Local profile save/import/export.
