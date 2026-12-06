@@ -521,7 +521,8 @@ function capturePreviewTyping(event){
 
 function syncLightingUI() {
   $('effectColor').value=state.lighting.color;
-  $('colorHex').textContent=state.lighting.color.toUpperCase();
+  $('effectColorHex').value=state.lighting.color.toUpperCase();
+  $('effectColorHex').classList.remove('invalid');
   $('brightness').value=state.lighting.brightness; $('brightnessVal').textContent=`${state.lighting.brightness} / 5`;
   $('speed').value=state.lighting.speed; $('speedVal').textContent=`${state.lighting.speed} / 5`;
   $('rainbow').checked=!!state.lighting.rainbow;
@@ -729,8 +730,36 @@ function wireEvents() {
       await driver.connect($('connectionMode')?.value||'auto');setConnected(true,driver.label);navigator.hid.addEventListener('disconnect',ev=>{if(ev.device===driver.device){hardwareEffectRunning=false;syncDesktopReactiveCapture();publishDesktopLightingState(false);stopEffectPreview();$('toggleEffectHardware').textContent='Start real-time lighting';setConnected(false);toast('Keyboard disconnected.');}});toast(driver.transport==='wireless'?'2.4 GHz receiver connected. Native AULA lighting and wireless settings are ready.':'Keyboard connected over USB-C.');
     }catch(e){log(e.message,'error');toast(e.message,'error');}
   });
-  $('effectColor').addEventListener('input',e=>{state.lighting.color=e.target.value.toUpperCase();state.effectLab.palette='custom';$('colorHex').textContent=state.lighting.color;renderPaletteGrid();saveState();if(state.effectLab.preview)renderEffectPreviewFrame(performance.now());});
-  $('swatches').addEventListener('click',e=>{const b=e.target.closest('button[data-color]');if(!b)return;state.lighting.color=b.dataset.color;state.effectLab.palette='custom';syncLightingUI();renderPaletteGrid();saveState();if(state.effectLab.preview)renderEffectPreviewFrame(performance.now());});
+  const setBaseColour=value=>{
+    const normalized=normalizeHexColor(value);
+    if(!normalized)return false;
+    state.lighting.color=normalized;
+    state.effectLab.palette='custom';
+    $('effectColor').value=normalized.toLowerCase();
+    $('effectColorHex').value=normalized;
+    $('effectColorHex').classList.remove('invalid');
+    renderPaletteGrid();
+    saveState();
+    if(state.effectLab.preview)renderEffectPreviewFrame(performance.now());
+    return true;
+  };
+  $('effectColor').addEventListener('input',e=>setBaseColour(e.target.value));
+  $('effectColorHex').addEventListener('input',e=>{
+    const normalized=normalizeHexColor(e.target.value);
+    e.target.classList.toggle('invalid',Boolean(e.target.value.trim())&&!normalized);
+    if(normalized)setBaseColour(normalized);
+  });
+  $('effectColorHex').addEventListener('blur',e=>{
+    const normalized=normalizeHexColor(e.target.value);
+    if(normalized)e.target.value=normalized;
+    else{
+      e.target.value=state.lighting.color.toUpperCase();
+      e.target.classList.remove('invalid');
+      toast('Enter a valid six-digit HEX colour, such as #A1B2C3.','error');
+    }
+  });
+  $('effectColorHex').addEventListener('keydown',e=>{if(e.key==='Enter')e.currentTarget.blur();});
+  $('swatches').addEventListener('click',e=>{const b=e.target.closest('button[data-color]');if(!b)return;setBaseColour(b.dataset.color);syncLightingUI();});
   document.querySelectorAll('input[data-palette-hex]').forEach(field=>{
     const index=Number(field.dataset.paletteHex);
     field.addEventListener('input',()=>{
