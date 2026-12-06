@@ -77,3 +77,9 @@
 .custom-palette-hint{font-size:8px;line-height:1.5;color:#858b99;margin:9px 0 0}
 @media(max-width:900px){.custom-palette-fields{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:560px){.custom-palette-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.custom-palette-name{grid-template-columns:1fr;gap:6px}.custom-palette-actions{justify-content:stretch}.custom-palette-actions .btn{flex:1}}
+
+/* Editable HEX field for the native base colour picker */
+.colour-hex-input{width:94px;min-width:86px;padding:5px 7px;border:1px solid #393544;border-radius:6px;background:#17181e;color:#cbb7ff;text-align:right;font:10px var(--mono);letter-spacing:.02em;outline:none;text-transform:uppercase}
+.colour-hex-input:focus{border-color:#a98cff;box-shadow:0 0 0 2px #a98cff20}
+.colour-hex-input.invalid{border-color:#ff7676;color:#ff9a9a}
+@media(max-width:420px){.colour-hex-input{width:84px;min-width:78px;font-size:9px}}
