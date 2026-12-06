@@ -23,7 +23,7 @@
       </nav>
       <div class="nav-label second-label">LIBRARY</div>
       <nav class="side-nav"><button class="nav-item" data-tab="profiles"><span class="nav-icon">▣</span>Profiles <span class="nav-arrow">›</span></button></nav>
-      <div class="sidebar-bottom"><div class="usb-note"><span class="usb-glyph">↯</span><div><strong>USB-C + 2.4 GHz supported</strong><small>Bluetooth configuration is not exposed by the stock firmware.</small></div></div><div class="sidebar-version">AULA Studio <span>0.9.3 · Browser WebHID Driver</span></div></div>
+      <div class="sidebar-bottom"><div class="usb-note"><span class="usb-glyph">↯</span><div><strong>USB-C + 2.4 GHz supported</strong><small>Bluetooth configuration is not exposed by the stock firmware.</small></div></div><div class="sidebar-version">AULA Studio <span>0.10.0 · Browser WebHID Driver</span></div></div>
     </aside>
 
     <main class="main-area">
@@ -63,7 +63,19 @@
           <div class="palette-panel">
             <div class="palette-heading"><div><strong>Curated colour palettes</strong><small>Multi-colour themes for Studio effects. The custom colour picker above remains available.</small></div><span id="paletteActiveName">Aurora</span></div>
             <div class="palette-grid" id="paletteGrid" aria-label="Colour palette choices"></div>
-          </div>
+            <div class="custom-palette-builder">
+              <div class="custom-palette-builder-head"><div><strong>Build your own 5-colour palette</strong><small>Save named palettes and use all five colours in Studio effects</small></div><span class="custom-palette-count">5 COLOURS</span></div>
+              <div class="custom-palette-name"><label for="customPaletteName">Palette name</label><input id="customPaletteName" type="text" maxlength="32" placeholder="e.g. Midnight Neon" autocomplete="off"></div>
+              <div class="custom-palette-fields">
+                <div class="custom-palette-colour"><label for="customPaletteHex1">Colour 1</label><div class="custom-palette-colour-inputs"><input id="customPaletteColor1" type="color" value="#63f5c8" aria-label="Choose colour 1"><input id="customPaletteHex1" type="text" value="#63F5C8" maxlength="7" spellcheck="false" autocomplete="off" data-palette-hex="1" aria-label="HEX code for colour 1" placeholder="#RRGGBB"></div></div>
+                <div class="custom-palette-colour"><label for="customPaletteHex2">Colour 2</label><div class="custom-palette-colour-inputs"><input id="customPaletteColor2" type="color" value="#25c6c8" aria-label="Choose colour 2"><input id="customPaletteHex2" type="text" value="#25C6C8" maxlength="7" spellcheck="false" autocomplete="off" data-palette-hex="2" aria-label="HEX code for colour 2" placeholder="#RRGGBB"></div></div>
+                <div class="custom-palette-colour"><label for="customPaletteHex3">Colour 3</label><div class="custom-palette-colour-inputs"><input id="customPaletteColor3" type="color" value="#4c9dff" aria-label="Choose colour 3"><input id="customPaletteHex3" type="text" value="#4C9DFF" maxlength="7" spellcheck="false" autocomplete="off" data-palette-hex="3" aria-label="HEX code for colour 3" placeholder="#RRGGBB"></div></div>
+                <div class="custom-palette-colour"><label for="customPaletteHex4">Colour 4</label><div class="custom-palette-colour-inputs"><input id="customPaletteColor4" type="color" value="#9b82ff" aria-label="Choose colour 4"><input id="customPaletteHex4" type="text" value="#9B82FF" maxlength="7" spellcheck="false" autocomplete="off" data-palette-hex="4" aria-label="HEX code for colour 4" placeholder="#RRGGBB"></div></div>
+                <div class="custom-palette-colour"><label for="customPaletteHex5">Colour 5</label><div class="custom-palette-colour-inputs"><input id="customPaletteColor5" type="color" value="#d5a7ff" aria-label="Choose colour 5"><input id="customPaletteHex5" type="text" value="#D5A7FF" maxlength="7" spellcheck="false" autocomplete="off" data-palette-hex="5" aria-label="HEX code for colour 5" placeholder="#RRGGBB"></div></div>
+              </div>
+              <div class="custom-palette-actions"><button class="btn btn-quiet" id="newCustomPalette" type="button">＋ New palette</button><button class="btn btn-quiet" id="deleteCustomPalette" type="button" disabled>Delete selected</button><button class="btn btn-primary" id="saveCustomPalette" type="button">Save 5-colour palette</button></div>
+              <p class="custom-palette-hint">Enter HEX values with or without #. All five colours are required. Your palettes are saved in this browser/app and included in profile exports.</p>
+            </div>          </div>
           <div class="effect-tuning-panel">
             <div class="effect-tuning-heading"><div><strong>Custom effect tuning</strong><small>Independent settings saved separately for each Studio effect; native AULA settings remain unchanged.</small></div><span class="tuning-pill">LIVE ADJUSTMENT</span></div>
             <div class="effect-tuning-grid">
