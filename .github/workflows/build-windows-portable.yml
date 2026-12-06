@@ -20,7 +20,7 @@ on:
       - '.github/workflows/build-windows-portable.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 env:
   CI: true
@@ -59,10 +59,10 @@ jobs:
       - name: Verify single EXE output
         shell: pwsh
         run: |
-          $exe = 'release/AULA-F75-Max-Studio-Portable-0.9.3.exe'
+          $exe = 'release/AULA-F75-Max-Studio-Portable-0.10.0.exe'
           if (-not (Test-Path $exe)) { throw "Expected portable EXE was not produced: $exe" }
           $executables = @(Get-ChildItem release -Filter '*.exe' -File)
-          if ($executables.Count -ne 1 -or $executables[0].Name -ne 'AULA-F75-Max-Studio-Portable-0.9.3.exe') {
+          if ($executables.Count -ne 1 -or $executables[0].Name -ne 'AULA-F75-Max-Studio-Portable-0.10.0.exe') {
             throw "Expected exactly one portable EXE, found: $($executables.Name -join ', ')"
           }
           Get-Item $exe | Select-Object Name, Length
@@ -70,7 +70,28 @@ jobs:
       - name: Upload the standalone EXE
         uses: actions/upload-artifact@v4
         with:
-          name: AULA-F75-Max-Studio-Portable-0.9.3
-          path: release/AULA-F75-Max-Studio-Portable-0.9.3.exe
+          name: AULA-F75-Max-Studio-Portable-0.10.0
+          path: release/AULA-F75-Max-Studio-Portable-0.10.0.exe
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish GitHub Release with portable EXE
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = node -p "require('./package.json').version"
+          $tag = "v$version"
+          $asset = "release/AULA-F75-Max-Studio-Portable-$version.exe"
+          $notes = "CHANGELOG-v$version.md"
+          gh release view $tag --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $asset --clobber --repo $env:GITHUB_REPOSITORY
+            if ($LASTEXITCODE -ne 0) { throw "Could not upload the portable EXE to release $tag." }
+            gh release edit $tag --title "AULA F75 Max Studio $version" --notes-file $notes --repo $env:GITHUB_REPOSITORY
+            if ($LASTEXITCODE -ne 0) { throw "Could not update release notes for $tag." }
+          } else {
+            gh release create $tag $asset --title "AULA F75 Max Studio $version" --notes-file $notes --target $env:GITHUB_SHA --repo $env:GITHUB_REPOSITORY
+            if ($LASTEXITCODE -ne 0) { throw "Could not create release $tag with the portable EXE." }
+          }
