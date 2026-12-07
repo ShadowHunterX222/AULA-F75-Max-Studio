@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, Menu, Tray, nativeImage, ipcMain } = require('electron');
+const { app, BrowserWindow, Menu, Tray, nativeImage, ipcMain, desktopCapturer, screen } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const http = require('node:http');
@@ -397,6 +397,30 @@ ipcMain.on('desktop:stop-lighting-complete', () => {
   activeEffectName = '';
   updateTrayMenu();
   if (stopLightingResolver) stopLightingResolver();
+});
+function assertScreenSender(event) {
+  if (!mainWindow || event.sender !== mainWindow.webContents || event.senderFrame !== mainWindow.webContents.mainFrame || !localOrigin || !event.senderFrame.url.startsWith(localOrigin + '/')) throw new Error('Screen capture denied');
+}
+ipcMain.handle('desktop:screen-list', event => {
+  assertScreenSender(event);
+  return screen.getAllDisplays().map(d => ({id:String(d.id),name:d.label || ('Display '+d.id)}));
+});
+let screenCaptureBusy = false;
+ipcMain.handle('desktop:screen-sample', async (event, id) => {
+  assertScreenSender(event);
+  if (screenCaptureBusy) throw new Error('Screen capture already in progress');
+  if (!screen.getAllDisplays().some(d=>String(d.id)===id)) throw new Error('Selected monitor disconnected');
+  screenCaptureBusy=true;
+  try {
+    const sources=await desktopCapturer.getSources({types:['screen'],thumbnailSize:{width:64,height:36},fetchWindowIcons:false});
+    const source=sources.find(s=>s.display_id===id);
+    if(!source || source.thumbnail.isEmpty()) throw new Error('Monitor capture unavailable');
+    const image=source.thumbnail.resize({width:32,height:18});
+    const bitmap=image.toBitmap();
+    const rgb=[];
+    for(let i=0;i<bitmap.length;i+=4) rgb.push(bitmap[i+2],bitmap[i+1],bitmap[i]);
+    return rgb;
+  } finally { screenCaptureBusy=false; }
 });
 ipcMain.handle('desktop:runtime-info', () => ({
   isDesktop: true,
