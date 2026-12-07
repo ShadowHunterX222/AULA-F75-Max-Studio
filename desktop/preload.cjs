@@ -26,6 +26,8 @@ contextBridge.exposeInMainWorld('aulaDesktop', Object.freeze({
   completeStopLighting() {
     ipcRenderer.send('desktop:stop-lighting-complete');
   },
+  listScreenMonitors() { return ipcRenderer.invoke('desktop:screen-list'); },
+  sampleScreen(id) { return ipcRenderer.invoke('desktop:screen-sample', String(id)); },
   getRuntimeInfo() {
     return ipcRenderer.invoke('desktop:runtime-info');
   },
