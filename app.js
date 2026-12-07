@@ -341,7 +341,7 @@ function renderQmkEffectCards() {
       state.effectLab.selected=effect.id;
       activateEffectControls(effect.id);
       renderQmkEffectCards(); syncEffectTuningUI(); saveState();
-      if(hardwareEffectRunning) { publishDesktopLightingState(true); syncDesktopReactiveCapture(); }
+      if(hardwareEffectRunning && !screenSyncActive) { publishDesktopLightingState(true); syncDesktopReactiveCapture(); }
       if(state.effectLab.preview){$('effectPreviewStatus').textContent=`Previewing · ${effect.name}`;renderEffectPreviewFrame(performance.now());}
     });
     host.append(b);
@@ -428,7 +428,7 @@ function stopEffectPreview(){
   if(effectRaf) cancelAnimationFrame(effectRaf);
   effectRaf=0;
   const button=$('toggleEffectPreview'); if(button) button.textContent='Preview in Studio';
-  const status=$('effectPreviewStatus'); if(status) status.textContent='Software preview stopped';
+  const status=$('effectPreviewStatus'); if(status && !screenSyncActive) status.textContent='Software preview stopped';
   renderKeyboard('lightingKeyboard','lighting');
   saveState();
 }
@@ -467,7 +467,7 @@ async function screenFrame(now){
     const i=(y*32+x)*3, rgb=pixels.slice(i,i+3),gray=(rgb[0]+rgb[1]+rgb[2])/3,idx=Number(k.light_index);
     frame[idx]=rgb.map((v,c)=>{const target=Math.max(0,Math.min(255,(gray+(v-gray)*saturation)*brightness));return Math.round(target*(1-smooth)+(screenPrevious[idx]?.[c]??target)*smooth);});
   }
-  screenPrevious=frame;screenLastCapture=performance.now();return frame;
+  screenPrevious=frame;screenLastCapture=now;return frame;
 }
 function resetScreenSync(){
   screenSyncActive=false;screenPrevious={};screenLastCapture=0;
@@ -505,7 +505,7 @@ async function hardwareEffectLoop() {
     // Painting 82 DOM keys at the USB frame rate can add renderer jitter.
     // Keep the physical stream at its stable cadence and refresh the optional
     // on-screen preview at up to 10 FPS while hardware streaming.
-    if(frameStart-lastPreviewPaint>=100 && desktopWindowFocused && !document.hidden){paintEffectPreviewFrame(frame);lastPreviewPaint=frameStart;}
+    if(!screenSyncActive && frameStart-lastPreviewPaint>=100 && desktopWindowFocused && !document.hidden){paintEffectPreviewFrame(frame);lastPreviewPaint=frameStart;}
     if(!hardwareEffectRunning)break;
     await driver.streamRealtimeFrame(frame,ledIndices);
     frames++;
