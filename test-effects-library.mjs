@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { QMK_EFFECTS, COLOR_PALETTES, renderQmkEffectFrame, REACTIVE_ACTIVITY_TAIL_MS } from './effects.js';
+import { QMK_EFFECTS, COLOR_PALETTES, renderQmkEffectFrame, REACTIVE_ACTIVITY_TAIL_MS, pixelSortFrame, clockHandAngles } from './effects.js';
 import { readFile } from 'node:fs/promises';
 
 const keys = JSON.parse(await readFile(new URL('./keymap.json', import.meta.url), 'utf8'));
@@ -88,3 +88,20 @@ for(const effect of QMK_EFFECTS){
  assert.ok(!signatures.has(sig),effect.id+' duplicates '+signatures.get(sig));signatures.set(sig,effect.id);
 }
 console.log('200 distinct sampled RGB signatures passed.');
+
+const mockLayout={chasePath:Array.from({length:82},(_,i)=>i)};
+const stageMs=140/(.5+3*.17);
+const initialSort=pixelSortFrame(mockLayout,0,3);
+assert.equal(new Set(initialSort.order).size,82);
+assert.notDeepEqual(initialSort.order,mockLayout.chasePath);
+for(let pass=0;pass<82;pass++){
+ const frame=pixelSortFrame(mockLayout,(pass+.5)*stageMs,3);
+ assert.equal(new Set(frame.order).size,82);
+ assert.ok(Math.abs(frame.mix-.5)<1e-8);
+ for(let i=0;i<82;i++)if(frame.order[i]!==frame.next[i])assert.ok(frame.next[i]===frame.order[i-1]||frame.next[i]===frame.order[i+1]);
+}
+assert.deepEqual(pixelSortFrame(mockLayout,82*stageMs+10,3).order,mockLayout.chasePath);
+const clock=clockHandAngles(new Date(2026,0,1,12,15,30,500));
+assert.ok(Math.abs(clock.minute-(30.5/60)*Math.PI/30)<1e-9);
+assert.ok(Math.abs(clock.second-(30.5*Math.PI/30-Math.PI/2))<1e-9);
+console.log('PASS: adjacent pixel swaps, sorted hold, and fractional local clock hands');
