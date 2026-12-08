@@ -123,7 +123,31 @@ export const QMK_EFFECTS = [
   ['reactive_fade','Reactive Fade','Pressed keys fade smoothly through the selected palette','reactive',null],
   ['reactive_echo','Reactive Echo','Each press sends several fading echoes','reactive',null],
   ['reactive_glow','Reactive Glow','A soft halo follows recently pressed keys','reactive',null],
-  ['reactive_spectrum','Reactive Spectrum','Pressed keys trigger a full-spectrum flash','reactive',null]
+  ['reactive_spectrum','Reactive Spectrum','Pressed keys trigger a full-spectrum flash','reactive',null],
+  ["silk_ribbons","Silk Ribbons","Layered flowing colour ribbons","ambient",null],
+  ["moon_glow","Moon Glow","Slow luminous lunar halo","ambient",null],
+  ["velvet_dusk","Velvet Dusk","Soft sweeping dusk gradient","ambient",null],
+  ["prism_fall","Prism Fall","Falling multicolour ribbons","motion",null],
+  ["light_train","Light Train","Three smooth travelling light trains","motion",null],
+  ["crosswind","Crosswind","Intersecting horizontal and vertical waves","motion",null],
+  ["solar_flare","Solar Flare","Expanding luminous solar arcs","cinematic",null],
+  ["event_horizon","Event Horizon","Dark core surrounded by rotating light","cinematic",null],
+  ["hyperdrive","Hyperdrive","Radial light streaks accelerate outward","cinematic",null],
+  ["bioluminescence","Bioluminescence","Slow underwater luminous patches","nature",null],
+  ["monsoon","Monsoon","Rain bands sweep diagonally","nature",null],
+  ["wildflower","Wildflower","Clusters of petals open and close","nature",null],
+  ["crystal_grid","Crystal Grid","Faceted rotating diamond pattern","geometric",null],
+  ["hex_wave","Hex Wave","Staggered wave cells","geometric",null],
+  ["sine_mesh","Sine Mesh","Two crossing moving sine grids","geometric",null],
+  ["glitter_drift","Glitter Drift","Smooth drifting random sparkles","organic",null],
+  ["bubble_pop","Bubble Pop","Soft bubbles rise and dissolve","organic",null],
+  ["neon_pulse","Neon Pulse","Alternating rhythmic neon bands","rhythm",null],
+  ["syncopation","Syncopation","Offset rhythmic waves across rows","rhythm",null],
+  ["festival_ribbons","Festival Ribbons","Bright rotating multicolour stripes","party",null],
+  ["disco_tiles","Disco Tiles","Colourful pulsing tile pattern","party",null],
+  ["reactive_pinpoint","Reactive Pinpoint","Only pressed keys illuminate and fade","reactive",null],
+  ["reactive_dual_tone","Reactive Dual Tone","Pressed keys and surrounding halo use contrasting colours","reactive",null],
+  ["reactive_aurora","Reactive Aurora","Typing adds a glow to a flowing aurora","reactive",null]
 ].map(([id,name,description,category,aulaMode])=>({id,name,description,category,aulaMode}));
 
 
@@ -466,6 +490,30 @@ export function renderQmkEffectFrame({effectId, keys, timeMs, color='#9B82FF', s
       case 'reactive_neighbors': {const z=activeWave(entry,.85);v=.03+.97*z;break;}
       case 'reactive_fade': case 'reactive_glow': {const z=activeWave(entry,effectId==='reactive_glow'?1.9:1);v=.02+.98*z;hue+=z*75;break;}
       case 'reactive_spectrum': {const z=activeWave(entry,.7);v=.02+.98*z;hue+=z*340;break;}
+      case 'silk_ribbons': hue+=170*wave(x*.7+y*.6-t*.16);v=.45+.55*wave(x*1.4+y*.8-t*.25);break;
+      case 'moon_glow': hue+=35*wave(t*.12);v=.15+.85*Math.exp(-Math.pow(r-.24-.12*Math.sin(t),2)*32);break;
+      case 'velvet_dusk': hue+=120*wave(x*.4+y*.3+t*.1);v=.35+.65*wave(x*.5-t*.16);break;
+      case 'prism_fall': hue+=(x*.8+y*.65-t*.4)*360;v=.15+.85*wave(y*2-t*.65);break;
+      case 'light_train': hue+=x*110;v=.04+.96*Math.pow(wave(x*2.7-t*.9),5);break;
+      case 'crosswind': hue+=160*wave(x-t*.3);v=.1+.9*wave(x*1.7+y*.9-t*.55)*wave(y*.7+t*.22);break;
+      case 'solar_flare': hue+=75*wave(r*3-t*.4);v=.08+.92*Math.pow(wave(r*6-t*.8+a*.13),3);break;
+      case 'event_horizon': hue+=(a/6.283+t*.13)*360;v=.04+.96*Math.exp(-Math.pow(r-.28-.035*Math.sin(t*2),2)*180);break;
+      case 'hyperdrive': hue+=100*wave(a/6.283+t*.2);v=.03+.97*Math.pow(wave(r*9-t*1.8),6)*(.4+.6*wave(a*1.2));break;
+      case 'bioluminescence': hue+=80*wave(x*1.1+y*.4+t*.18);v=.06+.94*Math.pow(wave(x*2+y*1.2-t*.24)*wave(y*1.7-x*.8+t*.19),1.8);break;
+      case 'monsoon': hue+=35*wave(x+t*.3);v=.05+.95*Math.pow(wave(x*3+y*2-t*1.1),5);break;
+      case 'wildflower': hue+=240*n;v=.12+.88*Math.pow(wave(t*.32+n*2),3);break;
+      case 'crystal_grid': hue+=180*wave(Math.abs(x-.5)*2+Math.abs(y-.5)-t*.25);v=.1+.9*Math.pow(wave(Math.abs(x-.5)*5+Math.abs(y-.5)*3-t*.6),2);break;
+      case 'hex_wave': hue+=120*wave(x*2+Math.floor(y*5)*.33-t*.32);v=.16+.84*wave(x*3+Math.floor(y*5)*.5-t*.7);break;
+      case 'sine_mesh': hue+=180*wave(x*2-t*.3);v=.1+.9*Math.max(Math.pow(wave(x*3-t*.5),6),Math.pow(wave(y*2+t*.4),6));break;
+      case 'glitter_drift': hue+=n*220;v=.03+.97*Math.pow(wave(t*.7+n*9),14);break;
+      case 'bubble_pop': hue+=n*190;v=.06+.94*Math.pow(wave(y*1.5+t*.55+n*3),6);break;
+      case 'neon_pulse': hue+=180*wave(x*1.5);v=.15+.85*Math.pow(wave(t*1.1-x*.7),3);break;
+      case 'syncopation': hue+=y*150;v=.08+.92*Math.pow(wave(t*1.4-Math.floor(y*5)*.22),4);break;
+      case 'festival_ribbons': hue+=(x*2+y*.8+t*.5)*360;v=.35+.65*wave(x*4-y*2-t*.8);break;
+      case 'disco_tiles': hue+=hash(Math.floor(x*6)*7+Math.floor(y*4))*360+t*35;v=.18+.82*wave(t*.8+n*3);break;
+      case 'reactive_pinpoint': {const hit=active.find(h=>h.src.lightIndex===lightIndex);v=hit?.decay??0;break;}
+      case 'reactive_dual_tone': {const z=activeWave(entry,1.2);hue+=heldReactiveKeys.has(lightIndex)?0:155;v=.02+.98*z;break;}
+      case 'reactive_aurora': {const z=activeWave(entry,1.5);hue+=160*wave(x*.8+y*.5-t*.2)+z*70;v=.12+.88*Math.max(z,.25*wave(x-t*.2));break;}
       case 'riverflow': v=.08+.92*wave(y*2.2+x*.6-t*.45);hue+=Math.sin(y*4-t)*18;break;
     }
     const modV=clamp(v*b,0,1);
