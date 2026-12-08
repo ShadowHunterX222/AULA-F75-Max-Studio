@@ -5,11 +5,11 @@ const pkg = JSON.parse(await readFile(new URL('./package.json', import.meta.url)
 const installedHook = JSON.parse(await readFile(new URL('./node_modules/uiohook-napi/package.json', import.meta.url), 'utf8'));
 const installedLoader = JSON.parse(await readFile(new URL('./node_modules/node-gyp-build/package.json', import.meta.url), 'utf8'));
 
-assert.equal(pkg.version, '0.10.2', 'reactive multi-key performance release version');
+assert.equal(pkg.version, '0.11.0', 'reactive multi-key performance release version');
 assert.equal(pkg.scripts['dist:win'], 'electron-builder --win portable --x64 --publish never');
 assert.deepEqual(pkg.build.win.target, ['portable'], 'Windows build must produce only the portable target');
 assert.equal(pkg.build.portable.artifactName, 'AULA-F75-Max-Studio-Portable-${version}.${ext}');
-assert.ok(pkg.build.files.includes('CHANGELOG-v0.10.2.md'), 'current changelog must be packaged');
+assert.ok(pkg.build.files.includes('CHANGELOG-v0.11.0.md'), 'current changelog must be packaged');
 assert.equal(pkg.scripts['dist:win:installer'], undefined, 'installer build script must not be exposed');
 assert.equal(pkg.build.nsis, undefined, 'NSIS installer configuration must not be present');
 assert.equal(pkg.dependencies['uiohook-napi'], '1.5.5', 'global reactive input must remain a pinned production dependency');
