@@ -2,7 +2,7 @@
   "name": "aula-f75-max-studio",
   "version": "0.11.0",
   "private": true,
-  "description": "Unofficial AULA F75 Max desktop driver with 144 RGB effects, multi-key reactive input, saved palettes and HEX colour entry",
+  "description": "Unofficial AULA F75 Max desktop driver with 200 RGB effects, multi-key reactive input, saved palettes and HEX colour entry",
   "main": "desktop/main.cjs",
   "type": "module",
   "scripts": {
