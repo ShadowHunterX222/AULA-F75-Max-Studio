@@ -1,4 +1,4 @@
-import { AulaHID, buildRemapTable, buildMacroBuffer, REALTIME_FRAME_MS } from './protocol.js';
+import { AulaHID, buildRemapTable, buildMacroBuffer, REALTIME_FRAME_MS, REALTIME_FAST_FRAME_MS } from './protocol.js';
 import { QMK_EFFECTS, COLOR_PALETTES, renderQmkEffectFrame, normalizeHexColor, sanitizeCustomPalettes } from './effects.js';
 
 const $ = id => document.getElementById(id);
@@ -322,12 +322,26 @@ function startNewCustomPalette(){
   }
   $('deleteCustomPalette').disabled=true;$('saveCustomPalette').textContent='Save 5-colour palette';$('customPaletteName').focus();
 }
+const effectCategories={all:'All',favorites:'★ Favourites',ambient:'Ambient',motion:'Motion',organic:'Organic',reactive:'Reactive / typing',nature:'Nature',cinematic:'Cinematic',geometric:'Geometric',rhythm:'Rhythm',party:'Party'};
+let effectFavorites=new Set();
+try{effectFavorites=new Set(JSON.parse(localStorage.getItem('aula-effect-favorites')||'[]'));}catch{}
+function renderEffectCategoryTabs(){
+  const host=$('effectCategoryTabs');if(!host)return;
+  host.replaceChildren(...Object.entries(effectCategories).map(([id,label])=>{
+    const b=document.createElement('button');b.type='button';b.className='effect-category-chip';b.textContent=label;
+    b.setAttribute('aria-pressed',String($('effectCategory').value===id));
+    b.addEventListener('click',()=>{$('effectCategory').value=id;renderQmkEffectCards();});return b;
+  }));
+}
 function renderQmkEffectCards() {
   const host=$('qmkEffectGrid'); if(!host) return;
   const query=($('effectSearch').value||'').trim().toLowerCase();
   const category=$('effectCategory').value;
-  const filtered=QMK_EFFECTS.filter(effect=>(category==='all'||effect.category===category) &&
+  renderEffectCategoryTabs();
+  const filtered=QMK_EFFECTS.filter(effect=>(category==='all'||(category==='favorites'?effectFavorites.has(effect.id):effect.category===category)) &&
     (!query||`${effect.name} ${effect.description} ${effect.id}`.toLowerCase().includes(query)));
+  if($('effectSort')?.value==='name')filtered.sort((a,b)=>a.name.localeCompare(b.name));
+  else filtered.sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name));
   host.replaceChildren();
   filtered.forEach(effect=>{
     const b=document.createElement('button'); b.type='button';
@@ -345,7 +359,9 @@ function renderQmkEffectCards() {
       if(hardwareEffectRunning && !screenSyncActive) { publishDesktopLightingState(true); syncDesktopReactiveCapture(); }
       if(state.effectLab.preview){$('effectPreviewStatus').textContent=`Previewing · ${effect.name}`;renderEffectPreviewFrame(performance.now());}
     });
-    host.append(b);
+    const wrapper=document.createElement('div');wrapper.className='effect-card-wrap';
+    const favorite=document.createElement('button');favorite.type='button';favorite.className='effect-favorite';favorite.textContent=effectFavorites.has(effect.id)?'★':'☆';favorite.setAttribute('aria-label','Toggle favourite: '+effect.name);favorite.setAttribute('aria-pressed',String(effectFavorites.has(effect.id)));
+    favorite.addEventListener('click',()=>{if(effectFavorites.has(effect.id))effectFavorites.delete(effect.id);else effectFavorites.add(effect.id);try{localStorage.setItem('aula-effect-favorites',JSON.stringify([...effectFavorites]));}catch{}renderQmkEffectCards();});wrapper.append(b,favorite);host.append(wrapper);
   });
   const count=$('effectCount'); if(count) count.textContent=`${filtered.length} / ${QMK_EFFECTS.length} EFFECTS`;
   if(!filtered.length){const empty=document.createElement('div');empty.className='effect-empty';empty.textContent='No effects match this search.';host.append(empty);}
@@ -483,7 +499,7 @@ function screenFrame(now){
 function resetScreenSync(){
   screenStream?.getTracks().forEach(t=>t.stop());if(screenVideo){screenVideo.pause();screenVideo.srcObject=null;}screenStream=screenVideo=screenCanvas=screenContext=null;
   screenSyncActive=false;screenPrevious={};screenLastCapture=0;
-  $('screenToggle').textContent='Start Screen Sync';$('screenStatus').textContent='Stopped';
+  if($('screenToggle'))$('screenToggle').textContent='Start Screen Sync';if($('screenStatus'))$('screenStatus').textContent='Stopped';
 }
 async function toggleScreenSync(){
   if(screenStarting)return;
@@ -509,7 +525,7 @@ async function toggleScreenSync(){
 }
 async function hardwareEffectLoop() {
   const ledIndices=keys.slice().sort((a,b)=>Number(a.y)-Number(b.y)||Number(a.x)-Number(b.x)).map(k=>Number(k.light_index));
-  let frames=0, windowStart=performance.now(), lastPreviewPaint=0;
+  let frames=0, windowStart=performance.now(), lastPreviewPaint=0, fastFailed=false;
   while(hardwareEffectRunning && driver.connected) {
     const frameStart=performance.now();
     // Produce numeric RGB directly for HID: no CSS string formatting and no
@@ -518,9 +534,12 @@ async function hardwareEffectLoop() {
     // Painting 82 DOM keys at the USB frame rate can add renderer jitter.
     // Keep the physical stream at its stable cadence and refresh the optional
     // on-screen preview at up to 10 FPS while hardware streaming.
-    if(!screenSyncActive && frameStart-lastPreviewPaint>=100 && desktopWindowFocused && !document.hidden){paintEffectPreviewFrame(frame);lastPreviewPaint=frameStart;}
     if(!hardwareEffectRunning)break;
-    await driver.streamRealtimeFrame(frame,ledIndices);
+    const fast=!screenSyncActive && !fastFailed && $('effectFrameRate')?.value==='fast';
+    try { await driver.streamRealtimeFrame(frame,ledIndices,fast); } catch(error) {
+      if(fast){fastFailed=true;$('effectFrameRate').value='compatible';log('Performance mode transfer failed; stop and restart using compatibility mode.','error');}throw error;
+    }
+    if(!screenSyncActive && frameStart-lastPreviewPaint>=250 && desktopWindowFocused && !document.hidden){paintEffectPreviewFrame(frame);lastPreviewPaint=frameStart;}
     frames++;
     if(frames%10===0) {
       const fps=(frames*1000/Math.max(1,performance.now()-windowStart)).toFixed(1);
@@ -532,7 +551,7 @@ async function hardwareEffectLoop() {
     // Completion-based pacing prevents catch-up bursts after a slower USB
     // transfer. Effects use monotonic time, so visual phase never drifts.
     const spent=performance.now()-frameStart;
-    await sleepMs(Math.max(2,REALTIME_FRAME_MS-spent));
+    await sleepMs(Math.max(2,(fast?REALTIME_FAST_FRAME_MS:REALTIME_FRAME_MS)-spent));
   }
 }
 function publishDesktopLightingState(active){
@@ -560,7 +579,7 @@ async function toggleHardwareEffect() {
     return;
   }
   if(!driver.connected) return toast('Connect the F75 Max by USB-C or its paired 2.4 GHz receiver first.','error');
-  if(!driver.supportsRealtimeStream) return toast('2.4 GHz mode supports the keyboard’s built-in lighting modes, but not the 120 PC-rendered live-stream effects. Use the Lighting tab to apply one of the 20 native modes, or connect by USB-C for live Studio effects.','error');
+  if(!driver.supportsRealtimeStream) return toast('2.4 GHz mode supports the keyboard’s built-in lighting modes, but not the 144 PC-rendered live-stream effects. Use the Lighting tab to apply one of the 20 native modes, or connect by USB-C for live Studio effects.','error');
   const reactivePrivacy=isReactiveEffect()?(window.aulaDesktop?.isDesktop?`\n\nReactive input permission: this effect needs a global Windows keyboard listener while the effect is active, even when Studio is minimized or another app is focused. It listens to keyboard events from any keyboard attached to this PC, converts supported key positions to F75 Max LED indices, and does not record or store typed text. Stopping the effect disables the listener.`:`\n\nBrowser reactive input: this effect detects supported key positions only while this AULA Studio tab is focused. It cannot listen to keys typed in other applications or capture keystrokes globally. It does not record or store typed text. Keep this page focused while testing reactive effects.`):'';
   clearReactiveActivity();
   showRisk(`This uses AULA's built-in Real-time Lighting mode. Studio first enters host-control mode once using the captured 04 18 → 04 28 → host clock block → 04 02 setup. Then each animation frame uses the vendor's steady-state 04 20 header, eight 64-byte colour blocks (512 bytes total, packed in visual order), and 04 02 frame commit. It does not use the persistent 04 23 per-key palette write or send 04 18 / 04 F0 on every frame. The packet order is adapted from captures for the 0C45:800A family and uses the supplied F75 Max 82-key layout. Stop the stream to restore native AULA lighting.${reactivePrivacy}`,async()=>{
@@ -807,9 +826,9 @@ function renderProfiles() {
 function slug(s){return String(s).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'aula-profile';}
 
 function wireEvents() {
-  $('screenRefresh').addEventListener('click',refreshScreenMonitors);
-  $('screenToggle').addEventListener('click',()=>toggleScreenSync().catch(e=>toast(e.message,'error')));
-  refreshScreenMonitors();
+  $('screenRefresh')?.addEventListener('click',refreshScreenMonitors);
+  $('screenToggle')?.addEventListener('click',()=>toggleScreenSync().catch(e=>toast(e.message,'error')));
+  if($('screenMonitor'))refreshScreenMonitors();
   document.querySelectorAll('.nav-item[data-tab]').forEach(b=>b.addEventListener('click',()=>navigate(b.dataset.tab)));
   $('connectBtn').addEventListener('click',async()=>{
     try{
@@ -872,6 +891,7 @@ function wireEvents() {
   $('resetLighting').addEventListener('click',async()=>{await stopHardwareEffect(false);state.lighting={...DEFAULT_LIGHT};state.perKeyColors={};state.lightingSelection=[];customEditing=false;$('keyColorTools')?.remove();syncLightingUI();saveState();toast('Lighting preview reset.');});
   $('effectSearch').addEventListener('input',renderQmkEffectCards);
   $('effectCategory').addEventListener('change',renderQmkEffectCards);
+  $('effectSort').addEventListener('change',renderQmkEffectCards);
   $('effectSpeed').addEventListener('input',e=>{state.effectLab.speedPercent=Number(e.target.value);cacheCurrentEffectControls();$('effectSpeedVal').textContent=`${state.effectLab.speedPercent}%`;saveState();if(state.effectLab.preview&&!hardwareEffectRunning)renderEffectPreviewFrame(performance.now());});
   $('effectBrightness').addEventListener('input',e=>{state.effectLab.brightnessPercent=Number(e.target.value);state.effectLab.brightnessAuto=false;cacheCurrentEffectControls();$('effectBrightnessVal').textContent=`${state.effectLab.brightnessPercent}%`;syncEffectTuningUI();saveState();if(state.effectLab.preview&&!hardwareEffectRunning)renderEffectPreviewFrame(performance.now());});
   $('effectBrightnessAuto').addEventListener('click',()=>{state.effectLab.brightnessAuto=true;state.effectLab.brightnessPercent=recommendedEffectBrightness();cacheCurrentEffectControls();syncEffectTuningUI();saveState();if(state.effectLab.preview&&!hardwareEffectRunning)renderEffectPreviewFrame(performance.now());toast(`Auto brightness set to ${state.effectLab.brightnessPercent}% for ${effectDefinition().name}.`);});
