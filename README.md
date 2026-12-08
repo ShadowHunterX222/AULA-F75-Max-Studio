@@ -46,9 +46,9 @@ Custom effects are host-rendered. The stock keyboard firmware does not permanent
 
 The wired `0C45:800A` real-time capture used by this project has a median interval of about 58.7 ms between `04 20` frame headers, approximately 17 FPS. Studio follows that measured cadence instead of assuming the faster rate from a different AULA USB chipset/protocol. Frame scheduling is phase-locked to a monotonic clock, the 512-byte RGB buffer is reused, keyboard geometry is compiled once for the effect renderers, reactive effects use a precomputed LED lookup, and the 82-key DOM preview is not repainted while the window is hidden. These reduce host-side work and timing jitter; they do not increase the keyboard's proven USB frame rate.
 
-## Real-time Lighting and 144 custom effects
+## Real-time Lighting and 200 custom effects
 
-The 144 Studio effects are computed on the PC and use the keyboard's built-in **Real-time Lighting** stream over USB-C wired mode. They are not sent as QMK effect IDs. The 2.4 GHz receiver path does not expose this 04 20 frame-stream transport.
+The 200 Studio effects are computed on the PC and use the keyboard's built-in **Real-time Lighting** stream over USB-C wired mode. They are not sent as QMK effect IDs. The 2.4 GHz receiver path does not expose this 04 20 frame-stream transport.
 
 On the first start, Studio enters host-control/Real-time Lighting mode once using the reference AULA sequence: `04 18` → `04 28` (byte 8 = `01`) → a 64-byte host clock block (`00 01 5A ... AA 55`) → `04 02`.
 
@@ -178,4 +178,4 @@ Copyright (c) 2026 ShadowHunterX222. **All Rights Reserved.**
 This project is proprietary. No permission or license is granted to use, reproduce, modify, distribute, sublicense, sell, or create derivative works from this software without the copyright holder's prior express written permission. Viewing or downloading this public repository does not grant those rights. See [LICENSE](LICENSE).
 
 ### v0.11.0
-144 effects, favourite stars, quick category filters and sorting. Experimental 30 FPS USB target shortens frame-only ACK and block delays, retains the handshake and report ordering, and reduces preview painting to 4 FPS. Compatibility mode retains the captured 58.7 ms cadence. Physical throughput and fast timing compatibility are not verified. Screen Sync retains existing transport timing.
+200 effects, favourite stars, quick category filters and sorting. Experimental 30 FPS USB target shortens frame-only ACK and block delays, retains the handshake and report ordering, and reduces preview painting to 4 FPS. Compatibility mode retains the captured 58.7 ms cadence. Physical throughput and fast timing compatibility are not verified. Screen Sync retains existing transport timing.
