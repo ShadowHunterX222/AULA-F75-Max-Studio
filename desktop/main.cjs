@@ -405,22 +405,13 @@ ipcMain.handle('desktop:screen-list', event => {
   assertScreenSender(event);
   return screen.getAllDisplays().map(d => ({id:String(d.id),name:d.label || ('Display '+d.id)}));
 });
-let screenCaptureBusy = false;
-ipcMain.handle('desktop:screen-sample', async (event, id) => {
+ipcMain.handle('desktop:screen-source', async (event,id)=>{
   assertScreenSender(event);
-  if (screenCaptureBusy) throw new Error('Screen capture already in progress');
-  if (!screen.getAllDisplays().some(d=>String(d.id)===id)) throw new Error('Selected monitor disconnected');
-  screenCaptureBusy=true;
-  try {
-    const sources=await desktopCapturer.getSources({types:['screen'],thumbnailSize:{width:64,height:36},fetchWindowIcons:false});
-    const source=sources.find(s=>s.display_id===id);
-    if(!source || source.thumbnail.isEmpty()) throw new Error('Monitor capture unavailable');
-    const image=source.thumbnail.resize({width:32,height:18});
-    const bitmap=image.toBitmap();
-    const rgb=[];
-    for(let i=0;i<bitmap.length;i+=4) rgb.push(bitmap[i+2],bitmap[i+1],bitmap[i]);
-    return rgb;
-  } finally { screenCaptureBusy=false; }
+  if(!screen.getAllDisplays().some(d=>String(d.id)===id))throw new Error('Monitor disconnected');
+  const sources=await desktopCapturer.getSources({types:['screen'],thumbnailSize:{width:0,height:0}});
+  const source=sources.find(s=>s.display_id===id);
+  if(!source)throw new Error('Monitor capture unavailable');
+  return source.id;
 });
 ipcMain.handle('desktop:runtime-info', () => ({
   isDesktop: true,
