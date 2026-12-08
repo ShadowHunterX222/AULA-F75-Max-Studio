@@ -22,7 +22,7 @@ assert.match(app, /function setDesktopWindowFocus\(focused\)/, 'Renderer must ha
 assert.match(app, /cancelAnimationFrame\(effectRaf\);effectRaf=0/, 'Software preview RAF must stop when the window loses focus.');
 assert.match(app, /requestAnimationFrame\(effectPreviewLoop\)/, 'Software preview RAF must resume when the window regains focus.');
 assert.match(app, /!desktopWindowFocused \|\| document\.hidden/, 'Keyboard DOM repaint must be skipped while Studio is unfocused.');
-assert.match(app, /frameStart-lastPreviewPaint>=100 && desktopWindowFocused/, 'Hardware preview painting must be skipped while Studio is unfocused.');
-assert.match(app, /await driver\.streamRealtimeFrame\(frame,ledIndices\)/, 'Hardware LED streaming must continue while Studio is unfocused.');
+assert.match(app, /frameStart-lastPreviewPaint>=250 && desktopWindowFocused/, 'Hardware preview painting must be skipped while Studio is unfocused.');
+assert.match(app, /await driver\.streamRealtimeFrame\(frame,ledIndices,fast\)/, 'Hardware LED streaming must continue while Studio is unfocused.');
 
 console.log('PASS: unfocused Studio pauses nonessential preview painting while preserving the hardware frame stream.');

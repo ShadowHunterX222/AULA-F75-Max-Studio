@@ -16,6 +16,7 @@ const REALTIME_BLOCK_GAP_MS = 3;
 const REALTIME_PRE_COMMIT_MS = 9;
 const REALTIME_ENTER_SETTLE_MS = 200;
 export const REALTIME_FRAME_MS = 58.7;
+export const REALTIME_FAST_FRAME_MS = 1000 / 30;
 const TABLE_SIZE = 0x240;
 const TRAILER = [0xaa, 0x55];
 
@@ -327,14 +328,14 @@ export class AulaHID {
     for (const [offset, value] of Object.entries(fields)) packet[Number(offset)] = Number(value) & 0xff;
     return packet;
   }
-  async sendRealtimePacket(packet, label, readback = true) {
+  async sendRealtimePacket(packet, label, readback = true, ackMs = REALTIME_ACK_MS) {
     this.assertWired('Real-time Lighting stream');
     if (!(packet instanceof Uint8Array) || packet.byteLength !== REPORT_SIZE) {
       throw new Error('Internal error: real-time HID payload must be exactly 64 bytes.');
     }
     await this.device.sendFeatureReport(0, packet);
     if (!readback) return null;
-    await sleep(REALTIME_ACK_MS);
+    await sleep(ackMs);
     try {
       const response = bytesOf(await this.device.receiveFeatureReport(0));
       const bytes = Array.from(response.slice(0, 8)).map(v => v.toString(16).padStart(2, '0')).join(' ');
@@ -350,8 +351,8 @@ export class AulaHID {
       return null;
     }
   }
-  async sendRealtimeCommand(op, fields = {}, label = `04 ${op.toString(16).padStart(2, '0')}`) {
-    return this.sendRealtimePacket(this.commandPacket(op, fields), label, true);
+  async sendRealtimeCommand(op, fields = {}, label = `04 ${op.toString(16).padStart(2, '0')}`, ackMs = REALTIME_ACK_MS) {
+    return this.sendRealtimePacket(this.commandPacket(op, fields), label, true, ackMs);
   }
   async enterRealtimePreview() {
     this.assertWired('PC-rendered real-time effects');
@@ -370,20 +371,20 @@ export class AulaHID {
     this.realtimeReady = true;
     this.onLog('AULA Real-time Lighting is ready. Custom frames will now use the built-in 04 20 stream.', 'ok');
   }
-  async streamRealtimeFrame(colors, ledIndices) {
+  async streamRealtimeFrame(colors, ledIndices, fast = false) {
     this.assertWired('PC-rendered real-time effects');
     if (!this.realtimeReady) await this.enterRealtimePreview();
     const packets = buildRealtimeFramePackets(colors, ledIndices, this.realtimeFramePayload, this.realtimeFramePackets);
     // Steady-state vendor stream: 04 20 (byte 8 = 8), eight raw 64-byte
     // colour blocks, then 04 02. The host-control handshake happens once
     // before the first frame; there is no begin/end around each frame.
-    await this.sendRealtimeCommand(0x20, { 8: packets.length }, 'frame header 04 20');
+    await this.sendRealtimeCommand(0x20, { 8: packets.length }, 'frame header 04 20', fast ? 2 : REALTIME_ACK_MS);
     for (let i = 0; i < packets.length; i++) {
       await this.device.sendFeatureReport(0, packets[i]);
-      if (i < packets.length - 1) await sleep(REALTIME_BLOCK_GAP_MS);
+      if (i < packets.length - 1) await sleep(fast ? 1 : REALTIME_BLOCK_GAP_MS);
     }
-    await sleep(REALTIME_PRE_COMMIT_MS);
-    await this.sendRealtimeCommand(0x02, {}, 'frame commit 04 02');
+    await sleep(fast ? 2 : REALTIME_PRE_COMMIT_MS);
+    await this.sendRealtimeCommand(0x02, {}, 'frame commit 04 02', fast ? 2 : REALTIME_ACK_MS);
   }
   async command(op, fields = {}) {
     this.onLog(`→ command 04 ${op.toString(16).padStart(2,'0')}`, 'info');
