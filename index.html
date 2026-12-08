@@ -110,9 +110,9 @@
         <div class="field-block"><label for="screenMonitor">Monitor</label><select id="screenMonitor"></select><button class="btn btn-outline" id="screenRefresh">Refresh monitors</button></div>
         <div class="field-block"><label for="screenBrightness">Brightness</label><input type="range" id="screenBrightness" min="0" max="100" value="80"></div>
         <div class="field-block"><label for="screenSaturation">Saturation</label><input type="range" id="screenSaturation" min="0" max="200" value="110"></div>
-        <div class="field-block"><label for="screenSmoothing">Smoothing</label><input type="range" id="screenSmoothing" min="0" max="90" value="10"></div>
-        <div class="field-block"><label for="screenRate">Capture rate</label><select id="screenRate"><option value="33">30 FPS target · responsive</option><option value="67">15 FPS · balanced</option><option value="200">5 FPS · low power</option></select></div>
-        <button class="btn btn-outline" id="screenToggle">Start Screen Sync</button><p id="screenStatus" role="status">Stopped</p></div>
+        <div class="field-block"><label for="screenSmoothing">Smoothing</label><input type="range" id="screenSmoothing" min="0" max="90" value="20"></div>
+        <div class="field-block"><label for="screenRate">Capture rate</label><select id="screenRate"><option value="16">60 FPS capture target · responsive</option><option value="33">30 FPS capture target</option><option value="67">15 FPS · balanced</option><option value="200">5 FPS · low power</option></select></div>
+        <div class="field-block"><label for="screenFrameRate">Keyboard output</label><select id="screenFrameRate"><option value="fast">30 FPS target (experimental)</option><option value="compatible">17 FPS compatibility</option></select></div><button class="btn btn-outline" id="screenToggle">Start Screen Sync</button><p id="screenStatus" role="status">Stopped</p></div>
       </section>
       <section class="page" id="page-keymap">
         <div class="page-heading"><div><div class="eyebrow">KEYMAP EDITOR <span class="tiny-pill warning-pill">EXPERIMENTAL WRITE</span></div><h1>Every key, your rules.</h1><p>Build independent base and Fn layers. Changes remain in this profile until applied.</p></div><div class="heading-actions"><button class="btn btn-quiet" id="resetKeymap">Reset layer</button><button class="btn btn-primary" id="applyKeymap">Apply mapping <span>↗</span></button></div></div>
