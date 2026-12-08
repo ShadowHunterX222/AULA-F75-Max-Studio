@@ -3,7 +3,7 @@ import { QMK_EFFECTS, COLOR_PALETTES, renderQmkEffectFrame, REACTIVE_ACTIVITY_TA
 import { readFile } from 'node:fs/promises';
 
 const keys = JSON.parse(await readFile(new URL('./keymap.json', import.meta.url), 'utf8'));
-assert.equal(QMK_EFFECTS.length, 120, `expected 120 effects, got ${QMK_EFFECTS.length}`);
+assert.equal(QMK_EFFECTS.length, 144, `expected 144 effects, got ${QMK_EFFECTS.length}`);
 assert.equal(new Set(QMK_EFFECTS.map(e => e.id)).size, QMK_EFFECTS.length, 'effect IDs must be unique');
 assert.equal(COLOR_PALETTES.length, 19, '18 curated palettes plus custom colour');
 assert.equal(new Set(COLOR_PALETTES.map(p => p.id)).size, COLOR_PALETTES.length, 'palette IDs must be unique');
