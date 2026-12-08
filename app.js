@@ -33,6 +33,7 @@ let effectActivity = new Map();
 let heldReactiveKeys = new Set();
 let hardwareEffectRunning = false;
 let screenSyncActive=false, screenStarting=false, screenPrevious={}, screenLastCapture=0;
+let screenStream=null, screenVideo=null, screenCanvas=null, screenContext=null, screenGeometry=[];
 let hardwareEffectTask = null;
 let lightingKeyNodes = new Map();
 let editingCustomPaletteId = null;
@@ -454,34 +455,46 @@ async function refreshScreenMonitors(){
     if(monitors.some(m=>m.id===old))select.value=old;
   }catch(e){$('screenStatus').textContent=e.message;}
 }
-async function screenFrame(now){
+async function openScreenStream(){
+  const source=await window.aulaDesktop.screenSource($('screenMonitor').value);
+  screenStream=await navigator.mediaDevices.getUserMedia({audio:false,video:{mandatory:{chromeMediaSource:'desktop',chromeMediaSourceId:source,maxWidth:320,maxHeight:180,maxFrameRate:30}}});
+  screenVideo=document.createElement('video');screenVideo.muted=true;screenVideo.srcObject=screenStream;
+  await screenVideo.play();
+  screenCanvas=document.createElement('canvas');screenCanvas.width=32;screenCanvas.height=18;
+  screenContext=screenCanvas.getContext('2d',{willReadFrequently:true});
+  const xs=keys.map(k=>Number(k.x)),ys=keys.map(k=>Number(k.y));
+  const minX=Math.min(...xs),minY=Math.min(...ys),dx=Math.max(1,Math.max(...xs)-minX),dy=Math.max(1,Math.max(...ys)-minY);
+  screenGeometry=keys.map(k=>[Number(k.light_index),4*(Math.round(17*(Number(k.y)-minY)/dy)*32+Math.round(31*(Number(k.x)-minX)/dx))]);
+}
+function screenFrame(now){
+  if(!screenStream?.getVideoTracks().some(t=>t.readyState==='live'))throw new Error('Screen capture ended');
   if(now-screenLastCapture<Number($('screenRate').value)&&Object.keys(screenPrevious).length)return screenPrevious;
-  const pixels=await window.aulaDesktop.sampleScreen($('screenMonitor').value);
-  if(pixels.length!==32*18*3)throw new Error('Invalid screen sample');
-  const minX=Math.min(...keys.map(k=>Number(k.x))),maxX=Math.max(...keys.map(k=>Number(k.x)));
-  const minY=Math.min(...keys.map(k=>Number(k.y))),maxY=Math.max(...keys.map(k=>Number(k.y)));
+  if(screenVideo.readyState<2)return screenPrevious;
+  screenContext.drawImage(screenVideo,0,0,32,18);
+  const pixels=screenContext.getImageData(0,0,32,18).data;
   const brightness=Number($('screenBrightness').value)/100,saturation=Number($('screenSaturation').value)/100,smooth=Number($('screenSmoothing').value)/100;
   const frame={};
-  for(const k of keys){
-    const x=Math.round(31*(Number(k.x)-minX)/Math.max(1,maxX-minX)),y=Math.round(17*(Number(k.y)-minY)/Math.max(1,maxY-minY));
-    const i=(y*32+x)*3, rgb=pixels.slice(i,i+3),gray=(rgb[0]+rgb[1]+rgb[2])/3,idx=Number(k.light_index);
-    frame[idx]=rgb.map((v,c)=>{const target=Math.max(0,Math.min(255,(gray+(v-gray)*saturation)*brightness));return Math.round(target*(1-smooth)+(screenPrevious[idx]?.[c]??target)*smooth);});
+  for(const [idx,i] of screenGeometry){
+    const gray=(pixels[i]+pixels[i+1]+pixels[i+2])/3;
+    frame[idx]=[0,1,2].map(c=>{const target=Math.max(0,Math.min(255,(gray+(pixels[i+c]-gray)*saturation)*brightness));return Math.round(target*(1-smooth)+(screenPrevious[idx]?.[c]??target)*smooth);});
   }
   screenPrevious=frame;screenLastCapture=now;return frame;
 }
 function resetScreenSync(){
+  screenStream?.getTracks().forEach(t=>t.stop());if(screenVideo){screenVideo.pause();screenVideo.srcObject=null;}screenStream=screenVideo=screenCanvas=screenContext=null;
   screenSyncActive=false;screenPrevious={};screenLastCapture=0;
   $('screenToggle').textContent='Start Screen Sync';$('screenStatus').textContent='Stopped';
 }
 async function toggleScreenSync(){
   if(screenStarting)return;
   if(screenSyncActive){await stopHardwareEffect(true);return;}
-  if(!window.aulaDesktop?.sampleScreen || !driver.connected || !driver.supportsRealtimeStream){toast('Screen Sync requires the Windows desktop app and USB-C connection.','error');return;}
+  if(!window.aulaDesktop?.screenSource || !driver.connected || !driver.supportsRealtimeStream){toast('Screen Sync requires the Windows desktop app and USB-C connection.','error');return;}
   if(!$('screenMonitor').value){toast('Select a monitor first.','error');return;}
   showRisk('Screen Sync samples the selected monitor locally while active. It uses the existing USB-C real-time lighting stream. Stop Screen Sync to restore native lighting.',async()=>{
     if(screenStarting)return;screenStarting=true;
     try{
       await stopHardwareEffect(false);
+      await openScreenStream();
       await driver.enterRealtimePreview();
       screenSyncActive=true;hardwareEffectRunning=true;
       $('screenToggle').textContent='Stop Screen Sync';$('screenStatus').textContent='Running';
@@ -491,7 +504,7 @@ async function toggleScreenSync(){
         try{await stopHardwareEffect(true);}catch{}
         $('screenStatus').textContent=e.message;toast(e.message,'error');
       });
-    }finally{screenStarting=false;}
+    }catch(e){resetScreenSync();$('screenStatus').textContent=e.message;toast(e.message,'error');}finally{screenStarting=false;}
   });
 }
 async function hardwareEffectLoop() {
@@ -501,7 +514,7 @@ async function hardwareEffectLoop() {
     const frameStart=performance.now();
     // Produce numeric RGB directly for HID: no CSS string formatting and no
     // per-frame regex parsing. The same frame is reused for the UI preview.
-    const frame=screenSyncActive?await screenFrame(frameStart):renderQmkEffectFrame({effectId:state.effectLab.selected,keys,timeMs:frameStart,color:state.lighting.color,...effectRenderOptions(),activity:effectActivity,heldReactiveKeys,paletteColors:paletteColors(),outputFormat:'rgb'});
+    const frame=screenSyncActive?screenFrame(frameStart):renderQmkEffectFrame({effectId:state.effectLab.selected,keys,timeMs:frameStart,color:state.lighting.color,...effectRenderOptions(),activity:effectActivity,heldReactiveKeys,paletteColors:paletteColors(),outputFormat:'rgb'});
     // Painting 82 DOM keys at the USB frame rate can add renderer jitter.
     // Keep the physical stream at its stable cadence and refresh the optional
     // on-screen preview at up to 10 FPS while hardware streaming.
@@ -512,7 +525,8 @@ async function hardwareEffectLoop() {
     if(frames%10===0) {
       const fps=(frames*1000/Math.max(1,performance.now()-windowStart)).toFixed(1);
       const status=desktopWindowFocused && !document.hidden ? $('effectPreviewStatus') : null;
-      if(status) status.textContent=`AULA Real-time Lighting · ${fps} FPS · ${effectDefinition().name}`;
+      if(status && !screenSyncActive) status.textContent=`AULA Real-time Lighting · ${fps} FPS · ${effectDefinition().name}`;
+      if(screenSyncActive && desktopWindowFocused && !document.hidden)$('screenStatus').textContent='Running · '+fps+' USB FPS';
       frames=0;windowStart=performance.now();
     }
     // Completion-based pacing prevents catch-up bursts after a slower USB
