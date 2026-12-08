@@ -15,6 +15,7 @@
       <div class="nav-label">WORKSPACE</div>
       <nav class="side-nav" aria-label="Main navigation">
         <button class="nav-item active" data-tab="lighting"><span class="nav-icon">◈</span>Lighting <span class="nav-arrow">›</span></button>
+        <button class="nav-item" data-tab="screen"><span class="nav-icon">▣</span>Screen Sync <span class="nav-arrow">›</span></button>
         <button class="nav-item" data-tab="keymap"><span class="nav-icon">⌘</span>Key mapping <span class="nav-arrow">›</span></button>
         <button class="nav-item" data-tab="macros"><span class="nav-icon">▤</span>Macros <span class="nav-arrow">›</span></button>
         <button class="nav-item" data-tab="settings"><span class="nav-icon">⚙</span>Settings <span class="nav-arrow">›</span></button>
@@ -100,6 +101,16 @@
         <div class="panel preview-panel"><div class="panel-head"><div><h2>Keyboard preview</h2><p>Click a key to inspect its physical index and LED index</p></div><span class="preview-tag">F75 MAX · 75% LAYOUT</span></div><div class="keyboard-stage"><div class="knob">◉</div><div class="keyboard" id="lightingKeyboard"></div></div><div class="keyboard-legend"><span><i class="legend-key"></i> Selected key</span><span><i class="legend-rgb"></i> Custom RGB colour</span><span class="mapping-note">Bottom row slots 95–98 from your XML</span></div></div>
       </section>
 
+      <section class="page" id="page-screen">
+        <div class="panel"><div class="panel-head"><div><h2>Screen Sync</h2><p>SignalRGB-style screen ambience · Windows desktop · USB-C</p></div></div>
+        <p>Colours are sampled locally from your selected monitor only while Screen Sync is active. No screenshots are saved or uploaded. Close other RGB controllers before starting.</p>
+        <div class="field-block"><label for="screenMonitor">Monitor</label><select id="screenMonitor"></select><button class="btn btn-outline" id="screenRefresh">Refresh monitors</button></div>
+        <div class="field-block"><label for="screenBrightness">Brightness</label><input type="range" id="screenBrightness" min="0" max="100" value="80"></div>
+        <div class="field-block"><label for="screenSaturation">Saturation</label><input type="range" id="screenSaturation" min="0" max="200" value="110"></div>
+        <div class="field-block"><label for="screenSmoothing">Smoothing</label><input type="range" id="screenSmoothing" min="0" max="90" value="10"></div>
+        <div class="field-block"><label for="screenRate">Capture rate</label><select id="screenRate"><option value="33">30 FPS target · responsive</option><option value="67">15 FPS · balanced</option><option value="200">5 FPS · low power</option></select></div>
+        <button class="btn btn-outline" id="screenToggle">Start Screen Sync</button><p id="screenStatus" role="status">Stopped</p></div>
+      </section>
       <section class="page" id="page-keymap">
         <div class="page-heading"><div><div class="eyebrow">KEYMAP EDITOR <span class="tiny-pill warning-pill">EXPERIMENTAL WRITE</span></div><h1>Every key, your rules.</h1><p>Build independent base and Fn layers. Changes remain in this profile until applied.</p></div><div class="heading-actions"><button class="btn btn-quiet" id="resetKeymap">Reset layer</button><button class="btn btn-primary" id="applyKeymap">Apply mapping <span>↗</span></button></div></div>
         <div class="layer-bar"><div class="segmented layer-segment"><button class="selected" data-layer="base">Base layer</button><button data-layer="fn">Fn layer</button></div><div class="layer-help">Select a key, then choose what it should do.</div><span class="count-tag">CUSTOM LAYOUT</span></div>
