@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { AulaHID, buildRgbTable, buildRemapTable, buildMacroBuffer, functionPacket, buildRealtimeFramePackets, buildRealtimeHostClockPacket, REALTIME_FRAME_MS } from './protocol.js';
+import { AulaHID, buildRgbTable, buildRemapTable, buildMacroBuffer, functionPacket, buildRealtimeFramePackets, buildRealtimeHostClockPacket, REALTIME_FRAME_MS, REALTIME_FAST_FRAME_MS } from './protocol.js';
 import { QMK_EFFECTS, renderQmkEffectFrame } from './effects.js';
 
 const keys = JSON.parse(fs.readFileSync(new URL('./keymap.json', import.meta.url), 'utf8'));
@@ -13,7 +13,7 @@ assert.equal(fn.x, 501); assert.equal(fn.w, 20);
 const rightCtrl=keys.find(k=>k.name==='Ctrl_R'); assert.equal(rightCtrl.key_index,97); assert.equal(rightCtrl.light_index,97); assert.equal(rightCtrl.visible,true); assert.equal(rightCtrl.x,521); assert.equal(rightCtrl.w,20);
 const led98=keys.find(k=>k.name==='LED98'); assert.equal(led98.key_index,98); assert.equal(led98.light_index,98); assert.equal(led98.visible,true); assert.equal(led98.x,541); assert.equal(led98.w,20);
 assert.equal(new Set(keys.map(k => k.light_index)).size, keys.length, 'LED indices should be unique');
-assert.equal(QMK_EFFECTS.length, 120, 'The expanded Studio effect library should contain 120 effects.');
+assert.equal(QMK_EFFECTS.length, 144, 'The expanded Studio effect library should contain 144 effects.');
 assert.ok(QMK_EFFECTS.some(e => e.id === 'rainbow_wave' && e.name === 'Rainbow Wave'), 'Rainbow Wave must appear in the effect picker.');
 const rainbowWaveFrame=renderQmkEffectFrame({effectId:'rainbow_wave',keys,timeMs:1250,color:'#9B82FF',speed:3,brightness:5,activity:new Map()});
 assert.equal(Object.keys(rainbowWaveFrame).length, keys.length, 'Rainbow Wave must render a colour for every LED.');
@@ -62,6 +62,11 @@ assert.deepEqual(Array.from(sentReports[4].slice(0,2)),[0x04,0x20]);
 assert.equal(sentReports[4][8],8);
 assert.deepEqual(Array.from(sentReports[13].slice(0,2)),[0x04,0x02]);
 
+assert.equal(REALTIME_FAST_FRAME_MS,1000/30);
+await fakeDriver.streamRealtimeFrame(realtimeColors,visualOrder,true);
+assert.equal(sentReports.length,24);
+assert.deepEqual(Array.from(sentReports[14].slice(0,2)),[4,32]);
+assert.deepEqual(Array.from(sentReports[23].slice(0,2)),[4,2]);
 const realtimePayload=Buffer.concat(realtimePackets.map(p=>Buffer.from(p)));
 for(const [index,rgb] of [[95,[255,0,0]],[96,[0,255,0]],[97,[0,0,255]],[98,[40,50,60]]]){
   const slot=visualOrder.indexOf(index), offset=slot*4;
@@ -89,4 +94,4 @@ assert.equal(macro.length % 64,0);
 assert.deepEqual(Array.from(macro.slice(-2)),[0xaa,0x55]);
 const settings = functionPacket({disableWin:true,disableAltF4:false,disableAltTab:true,fnToggle:false,sleep:2,response:1});
 assert.equal(settings.length,64);assert.equal(settings[2],1);assert.equal(settings[4],1);assert.deepEqual(Array.from(settings.slice(-2)),[0xaa,0x55]);
-console.log('PASS: four bottom-row LED slots, unique 82-LED map, 120 effects including Rainbow Wave, cached/reactive effect rendering, reusable 512-byte frame buffer, AULA Real-time Lighting handshake and live frame packets and sender sequence, RGB table, remap table, macro buffer, settings packet.');
+console.log('PASS: four bottom-row LED slots, unique 82-LED map, 144 effects including Rainbow Wave, cached/reactive effect rendering, reusable 512-byte frame buffer, AULA Real-time Lighting handshake and live frame packets and sender sequence, RGB table, remap table, macro buffer, settings packet.');
