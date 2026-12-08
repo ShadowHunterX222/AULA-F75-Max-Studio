@@ -357,7 +357,7 @@ function renderQmkEffectCards() {
       activateEffectControls(effect.id);
       renderQmkEffectCards(); syncEffectTuningUI(); saveState();
       if(hardwareEffectRunning && !screenSyncActive) { publishDesktopLightingState(true); syncDesktopReactiveCapture(); }
-      if(state.effectLab.preview){$('effectPreviewStatus').textContent=`Previewing · ${effect.name}`;renderEffectPreviewFrame(performance.now());}
+      if(state.effectLab.preview && !hardwareEffectRunning){$('effectPreviewStatus').textContent=`Previewing · ${effect.name}`;renderEffectPreviewFrame(performance.now());}
     });
     const wrapper=document.createElement('div');wrapper.className='effect-card-wrap';
     const favorite=document.createElement('button');favorite.type='button';favorite.className='effect-favorite';favorite.textContent=effectFavorites.has(effect.id)?'★':'☆';favorite.setAttribute('aria-label','Toggle favourite: '+effect.name);favorite.setAttribute('aria-pressed',String(effectFavorites.has(effect.id)));
@@ -533,7 +533,7 @@ async function hardwareEffectLoop() {
     const frame=screenSyncActive?screenFrame(frameStart):renderQmkEffectFrame({effectId:state.effectLab.selected,keys,timeMs:frameStart,color:state.lighting.color,...effectRenderOptions(),activity:effectActivity,heldReactiveKeys,paletteColors:paletteColors(),outputFormat:'rgb'});
     // Painting 82 DOM keys at the USB frame rate can add renderer jitter.
     // Keep the physical stream at its stable cadence and refresh the optional
-    // on-screen preview at up to 10 FPS while hardware streaming.
+    // on-screen preview at up to 4 FPS while hardware streaming.
     if(!hardwareEffectRunning)break;
     const fast=!screenSyncActive && !fastFailed && $('effectFrameRate')?.value==='fast';
     try { await driver.streamRealtimeFrame(frame,ledIndices,fast); } catch(error) {
