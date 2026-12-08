@@ -3,7 +3,7 @@ import { QMK_EFFECTS, COLOR_PALETTES, renderQmkEffectFrame, REACTIVE_ACTIVITY_TA
 import { readFile } from 'node:fs/promises';
 
 const keys = JSON.parse(await readFile(new URL('./keymap.json', import.meta.url), 'utf8'));
-assert.equal(QMK_EFFECTS.length, 144, `expected 144 effects, got ${QMK_EFFECTS.length}`);
+assert.equal(QMK_EFFECTS.length, 200, `expected 200 effects, got ${QMK_EFFECTS.length}`);
 assert.equal(new Set(QMK_EFFECTS.map(e => e.id)).size, QMK_EFFECTS.length, 'effect IDs must be unique');
 assert.equal(COLOR_PALETTES.length, 19, '18 curated palettes plus custom colour');
 assert.equal(new Set(COLOR_PALETTES.map(p => p.id)).size, COLOR_PALETTES.length, 'palette IDs must be unique');
@@ -74,3 +74,17 @@ assert.equal(staleActivity.size,0,'released key activity must be removed after t
 assert.ok(staleFrame[simultaneousIndices[0]][0]<40,'expired reactive input must return to its dark idle level');
 
 console.log(`Effects library OK: ${QMK_EFFECTS.length} effects x ${COLOR_PALETTES.filter(p=>p.colors.length).length} palettes, ${COLOR_PALETTES.length} palette choices, ${keys.length} LED slots; reactive multi-key/expiry checks passed.`);
+// Compare temporal/spatial signatures with identical palette, multi-key input,
+// and sampling times. Exact duplicate output is a regression.
+const signatures=new Map();
+for(const effect of QMK_EFFECTS){
+ const samples=[];
+ for(const timeMs of [1000,1333,1700,2500,4111,7900,12345,18765]){
+  const activity=new Map([[indexes[8],timeMs-150],[indexes[35],timeMs-370],[indexes[59],timeMs-30]]);
+  const frame=renderQmkEffectFrame({effectId:effect.id,keys,timeMs,activity,heldReactiveKeys:new Set([indexes[59]]),color:'#FF8060',outputFormat:'rgb'});
+  samples.push(indexes.map(i=>frame[i].join(',')).join(';'));
+ }
+ const sig=samples.join('|');
+ assert.ok(!signatures.has(sig),effect.id+' duplicates '+signatures.get(sig));signatures.set(sig,effect.id);
+}
+console.log('200 distinct sampled RGB signatures passed.');
