@@ -162,13 +162,13 @@ export const QMK_EFFECTS = [
   ["reactive_chain","Typing Chain","A pulse follows the physical serpentine key path","reactive",null],
   ["loading_bar","Loading Bar","A progress bar fills then empties","geometric",null],
   ["perimeter_runner","Perimeter Runner","A travelling dot traces the rectangular perimeter","motion",null],
-  ["clock_hands","Clock Hands","Two narrow hands rotate at different rates","geometric",null],
+  ["clock_hands","Clock Hands","Short hand shows local minutes; long hand shows seconds","geometric",null],
   ["lighthouse","Lighthouse","A rotating beam sweeps from the left edge","cinematic",null],
   ["curtain_open","Curtain Reveal","A centre opening reveals a bright stage","cinematic",null],
   ["spotlight_duet","Spotlight Duet","Two independent moving spotlights overlap","cinematic",null],
   ["eclipse_transit","Eclipse Transit","A dark disc crosses a bright field","cinematic",null],
   ["film_countdown","Film Countdown","A shrinking segmented circular countdown","cinematic",null],
-  ["pixel_sort","Pixel Sort","Rows sort from scattered light to a uniform bar","geometric",null],
+  ["pixel_sort","Pixel Sort","Shuffled coloured pixels swap positions until sorted, then restart","geometric",null],
   ["binary_counter","Binary Counter","Columns count in binary","geometric",null],
   ["folding_grid","Folding Grid","Alternating panels fold toward their centres","geometric",null],
   ["diamond_tiler","Diamond Tiler","Tiled diamonds expand independently","geometric",null],
@@ -386,7 +386,30 @@ function hslRgb(h,s,l){
   return [Math.round((r+m)*255),Math.round((g+m)*255),Math.round((b+m)*255)];
 }
 
-export function renderQmkEffectFrame({effectId, keys, timeMs, color='#9B82FF', speed=3, brightness=5, brightnessScale=1, activity=new Map(), heldReactiveKeys=EMPTY_REACTIVE_SET, paletteColors=[], outputFormat='css'}){
+const pixelSortCache=new WeakMap();
+export function pixelSortFrame(layout,timeMs,speed=3){
+  const count=layout.chasePath.length;
+  const step=Math.floor(Math.max(0,timeMs)/Math.max(18,75/(.5+Number(speed)*.17)));
+  // Deterministic shuffle, followed by actual adjacent insertion-sort swaps.
+  // Cache the swap history for the current cycle, not per-key or per-frame.
+  const budget=count*(count-1)/2+1, cycle=Math.floor(step/(budget+35));
+  let cached=pixelSortCache.get(layout);
+  if(!cached||cached.cycle!==cycle){
+    const initial=Array.from({length:count},(_,i)=>i);
+    for(let i=count-1;i>0;i--){const j=Math.floor(hash(cycle*7919+i*17+42)*(i+1));[initial[i],initial[j]]=[initial[j],initial[i]];}
+    const work=initial.slice(),swaps=[];
+    for(let i=1;i<count;i++)for(let j=i;j>0&&work[j-1]>work[j];j--){[work[j-1],work[j]]=[work[j],work[j-1]];swaps.push(j);}
+    cached={cycle,initial,swaps};pixelSortCache.set(layout,cached);
+  }
+  const order=cached.initial.slice(), local=step%(budget+35), applied=Math.min(local*4,cached.swaps.length);
+  for(let k=0;k<applied;k++){const j=cached.swaps[k];[order[j-1],order[j]]=[order[j],order[j-1]];}
+  return {order,sorted:applied===cached.swaps.length};
+}
+export function clockHandAngles(date){
+  const seconds=date.getSeconds()+date.getMilliseconds()/1000;
+  return {minute:(date.getMinutes()+seconds/60)*Math.PI/30-Math.PI/2,second:seconds*Math.PI/30-Math.PI/2};
+}
+export function renderQmkEffectFrame({effectId, keys, timeMs, color='#9B82FF', speed=3, brightness=5, brightnessScale=1, activity=new Map(), heldReactiveKeys=EMPTY_REACTIVE_SET, paletteColors=[], outputFormat='css', wallClockMs=Date.now()}){
   const effect=QMK_EFFECTS.find(e=>e.id===effectId)||QMK_EFFECTS[0];
   const base=hexHue(color), t=(timeMs/1000)*(.22+Math.max(0,Number(speed)||0)*.17), b=Math.max(0,(Number(brightness)||0)/5*(Number(brightnessScale)||1));
   const paletteStops=parsedPalette(paletteColors);
@@ -425,6 +448,8 @@ export function renderQmkEffectFrame({effectId, keys, timeMs, color='#9B82FF', s
     }
     return best;
   };
+  const sortedPixels=effectId==='pixel_sort'?pixelSortFrame(layout,timeMs,speed):null;
+  const clock=effectId==='clock_hands'?clockHandAngles(new Date(wallClockMs)):null;
   const colors={};
   for(const entry of entries){
     const {key:k,i,cx:keyX,cy:keyY,lightIndex,modifier:mod}=entry;
@@ -584,13 +609,13 @@ export function renderQmkEffectFrame({effectId, keys, timeMs, color='#9B82FF', s
       case 'reactive_chain': {let z=0;for(const h of active){const d=(chaseIndex.get(entry)-chaseIndex.get(h.src)+chasePath.length)%chasePath.length;z=Math.max(z,Math.exp(-Math.abs(d-h.age*24)/2)*h.decay);}v=z;break;}
       case 'loading_bar': {const p=1-Math.abs(2*fract(t*.15)-1);v=x<p?1:.02;break;}
       case 'perimeter_runner': {const p=fract(t*.25)*4,px=p<1?p:p<2?1:p<3?3-p:0,py=p<1?0:p<2?p-1:p<3?1:4-p;v=.02+.98*Math.exp(-Math.hypot(x-px,y-py)*22);break;}
-      case 'clock_hands': {const z=Math.max(Math.pow(Math.max(0,Math.cos(a-t*2)),35),.7*Math.pow(Math.max(0,Math.cos(a-t*.17)),25));v=.02+.98*z;break;}
+      case 'clock_hands': {const ax=(x-.5)*2,ay=(y-.5)*2;const beam=(angle,length,width)=>{const along=ax*Math.cos(angle)+ay*Math.sin(angle),across=Math.abs(-ax*Math.sin(angle)+ay*Math.cos(angle));return along>=0&&along<=length?Math.exp(-Math.pow(across/width,2)):0;};const small=beam(clock.minute,.56,.15),big=beam(clock.second,1,.105);v=.025+.975*Math.max(small,big);hue+=big>small?165:0;break;}
       case 'lighthouse': {const ang=Math.atan2(y-.5,x);v=.02+.98*Math.pow(Math.max(0,Math.cos(ang-Math.sin(t)*1.4)),22);break;}
       case 'curtain_open': {const p=wave(t*.2)*.5;v=Math.abs(x-.5)<p?1:.025;break;}
       case 'spotlight_duet': {const d1=Math.hypot(x-(.5+.4*Math.sin(t)),y-(.5+.35*Math.cos(t*.7))),d2=Math.hypot(x-(.5+.4*Math.cos(t*.8)),y-(.5+.35*Math.sin(t*1.2)));v=.03+.97*Math.max(Math.exp(-d1*d1*30),Math.exp(-d2*d2*45));hue+=d1<d2?0:160;break;}
       case 'eclipse_transit': {const d=Math.hypot(x-fract(t*.15),y-.5);v=.05+.95*clamp((d-.18)*12);break;}
       case 'film_countdown': {const phase=fract(t*.18),angle=fract(a/(2*Math.PI)+1);v=(angle>phase&&Math.abs(r-.3)<.12)?1:.04;break;}
-      case 'pixel_sort': {const p=fract(t*.15),rank=p<.5?n:x;v=rank<1-Math.abs(2*p-1)?1:.04;hue+=rank*180;break;}
+      case 'pixel_sort': {const rank=sortedPixels.order[chaseIndex.get(entry)]/Math.max(1,chasePath.length-1);hue+=rank*300;v=.25+.75*rank;break;}
       case 'binary_counter': {const bit=Math.min(7,Math.floor(x*8));v=(Math.floor(t*2)&(1<<bit))?1:.03;break;}
       case 'folding_grid': {const cell=fract(x*4),p=.5*wave(t*.6+Math.floor(x*4)*.25);v=Math.abs(cell-.5)<p?1:.03;break;}
       case 'diamond_tiler': {const d=Math.abs(fract(x*4)-.5)+Math.abs(fract(y*2)-.5);v=d<wave(t*.5)?1:.04;break;}
