@@ -388,6 +388,9 @@ ipcMain.on('desktop:set-reactive-capture', (_event, payload) => {
 
 ipcMain.on('desktop:lighting-state', (_event, payload) => {
   lightingActive = Boolean(payload?.active);
+  // Keep capture and USB timers responsive while an RGB stream is active.
+  // Renderer skips preview painting while unfocused.
+  if(mainWindow && !mainWindow.isDestroyed())mainWindow.webContents.setBackgroundThrottling(!lightingActive);
   activeEffectName = lightingActive ? String(payload?.effectName || 'Custom effect').slice(0, 80) : '';
   mainLog(lightingActive ? `Real-time lighting started: ${activeEffectName}` : 'Real-time lighting stopped.');
   updateTrayMenu();
