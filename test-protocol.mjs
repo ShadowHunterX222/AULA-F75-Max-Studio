@@ -62,7 +62,7 @@ assert.deepEqual(Array.from(sentReports[4].slice(0,2)),[0x04,0x20]);
 assert.equal(sentReports[4][8],8);
 assert.deepEqual(Array.from(sentReports[13].slice(0,2)),[0x04,0x02]);
 
-assert.equal(REALTIME_FAST_FRAME_MS,1000/30);
+assert.equal(REALTIME_FAST_FRAME_MS,1000/40);
 await fakeDriver.streamRealtimeFrame(realtimeColors,visualOrder,true);
 assert.equal(sentReports.length,24);
 assert.deepEqual(Array.from(sentReports[14].slice(0,2)),[4,32]);

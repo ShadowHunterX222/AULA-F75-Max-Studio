@@ -22,21 +22,33 @@
       </nav>
       <div class="nav-label second-label">LIBRARY</div>
       <nav class="side-nav"><button class="nav-item" data-tab="profiles"><span class="nav-icon">▣</span>Profiles <span class="nav-arrow">›</span></button></nav>
-      <div class="sidebar-bottom"><div class="usb-note"><span class="usb-glyph">↯</span><div><strong>USB-C + 2.4 GHz supported</strong><small>Bluetooth configuration is not exposed by the stock firmware.</small></div></div><div class="sidebar-version">AULA Studio <span>0.10.1 · Windows Desktop Driver</span></div></div>
+      <div class="sidebar-bottom"><div class="usb-note"><span class="usb-glyph">↯</span><div><strong>USB-C + 2.4 GHz supported</strong><small>Bluetooth configuration is not exposed by the stock firmware.</small></div></div><div class="sidebar-version">AULA Studio <span>0.12.0 · Windows Desktop Driver</span></div></div>
     </aside>
 
     <main class="main-area">
-      <header class="topbar"><div class="breadcrumbs"><span>Workspace</span><b>/</b><strong id="crumb">Lighting</strong></div><div class="top-actions"><span class="connection-status" id="connectionStatus"><i></i><span>Not connected</span></span><select id="connectionMode" class="connect-mode-select" aria-label="Keyboard connection mode"><option value="auto">Auto detect</option><option value="wired">USB-C wired</option><option value="wireless">2.4 GHz</option></select><button class="btn btn-primary btn-connect" id="connectBtn"><span>↯</span> Connect keyboard</button></div></header>
+      <header class="topbar"><div class="breadcrumbs"><span>Workspace</span><b>/</b><strong id="crumb">Lighting</strong></div><div class="top-actions"><button class="btn btn-quiet theme-toggle" id="themeToggle" type="button" aria-label="Switch theme">☾ Dark</button><span class="connection-status" id="connectionStatus"><i></i><span>Not connected</span></span><select id="connectionMode" class="connect-mode-select" aria-label="Keyboard connection mode"><option value="auto">Auto detect</option><option value="wired">USB-C wired</option><option value="wireless">2.4 GHz</option></select><button class="btn btn-primary btn-connect" id="connectBtn"><span>↯</span> Connect keyboard</button></div></header>
 
       <section class="page active" id="page-lighting">
-        <div class="page-heading"><div><div class="eyebrow">LIGHTING STUDIO <span class="tiny-pill">LIVE PREVIEW</span></div><h1>Make it yours.</h1><p>Shape the look of your F75 Max, one key at a time.</p></div><div class="heading-actions"><button class="btn btn-quiet" id="resetLighting">Reset preview</button><button class="btn btn-primary" id="applyLighting">Apply to keyboard <span>↗</span></button></div></div>
-        <div class="lighting-layout">
-          <div class="panel mode-panel">
+        <div class="workspace-heading"><div><h1>Lighting</h1><p>Explore effects, paint keys and preview before applying.</p></div><div class="heading-actions"><label class="preview-lock"><input type="checkbox" id="previewOnly" checked> Preview only</label><button class="btn btn-quiet" id="resetLighting">Reset preview</button><button class="btn btn-primary" id="applyLighting">Apply to keyboard</button></div></div>
+        <div class="panel preview-panel"><div class="panel-head"><div><h2>Keyboard preview</h2><p>AULA F75 Max · 82 LED positions</p></div><span class="preview-tag">F75 MAX · 75% LAYOUT</span></div><div class="keyboard-stage"><div class="knob">◉</div><div class="keyboard" id="lightingKeyboard"></div></div><div class="keyboard-legend"><span><i class="legend-key"></i> Selected key</span><span><i class="legend-rgb"></i> Custom RGB colour</span><span class="mapping-note"><span id="selectedLedInfo">Select a key to inspect</span></span></div></div>
+        <div class="workspace-lighting">
+          <div class="panel effects-browser"><div class="panel-head"><div><h2>Effects browser</h2><p>Choose an effect to explore it locally.</p></div></div>
+            <div class="workspace-tabs" role="group" aria-label="Effect library"><button type="button" data-effect-library="native" aria-pressed="true">Native effects (20)</button><button type="button" data-effect-library="studio" aria-pressed="false">Studio effects (200)</button></div>
+            <div id="nativeLibrary"><div class="panel mode-panel">
             <div class="panel-head"><div><h2>Native lighting effects</h2><p>Choose one of the keyboard firmware modes</p></div><span class="count-tag">20 NATIVE MODES</span></div>
             <div class="mode-grid" id="modeGrid"></div>
             <div class="panel-foot"><span class="legend-dot"></span> Effects are rendered by the keyboard firmware</div>
+          </div></div>
+            <div id="studioLibrary" hidden><span class="count-tag" id="effectCount">200 EFFECTS</span><div class="effect-toolbar">
+            <input id="effectSearch" type="search" placeholder="Search effects…" aria-label="Search effects">
+            <select id="effectCategory" aria-label="Filter effect category"><option value="all">All categories</option><option value="favorites">Favourites</option><option value="ambient">Ambient</option><option value="motion">Motion</option><option value="organic">Organic</option><option value="reactive">Reactive / typing</option><option value="nature">Nature</option><option value="cinematic">Cinematic</option><option value="geometric">Geometric</option><option value="rhythm">Rhythm</option><option value="party">Party</option></select>
           </div>
-          <div class="panel controls-panel">
+          <div id="effectCategoryTabs" class="effect-category-tabs" aria-label="Quick effect categories"></div>
+          <div class="effect-toolbar"><label for="effectSort">Sort</label><select id="effectSort"><option value="category">Category / A–Z</option><option value="name">Name A–Z</option></select><label for="effectFrameRate">Keyboard frame rate</label><select id="effectFrameRate"><option value="fast">30 FPS target (experimental)</option><option value="compatible">17 FPS compatibility</option></select></div>
+          <p class="micro-copy">30 FPS uses shorter USB packet delays. If lighting flickers or stalls, select compatibility mode. Actual USB FPS is displayed while streaming.</p><div class="qmk-effect-grid" id="qmkEffectGrid"></div></div>
+          </div>
+          <div class="panel parameters-panel"><div class="panel-head"><div><h2>Effect parameters</h2><p id="activeEffectLabel">Native lighting</p></div></div>
+            <div id="nativeParameters"><div class="panel controls-panel">
             <div class="panel-head"><div><h2>Native colour &amp; motion</h2><p>These speed and brightness settings apply to the 20 built-in AULA modes</p></div><span class="edit-chip">● CUSTOMIZE</span></div>
             <div class="field-block"><div class="field-title"><label for="effectColor">Custom base colour</label><input id="effectColorHex" class="colour-hex-input" type="text" value="#9B82FF" maxlength="7" inputmode="text" autocomplete="off" spellcheck="false" aria-label="Custom base colour HEX" placeholder="#RRGGBB"></div><div class="color-row"><input id="effectColor" type="color" value="#9b82ff"><div class="swatches" id="swatches"><button data-color="#9B82FF" style="--sw:#9B82FF" aria-label="Purple"></button><button data-color="#55D6BE" style="--sw:#55D6BE" aria-label="Mint"></button><button data-color="#FF8C69" style="--sw:#FF8C69" aria-label="Coral"></button><button data-color="#69A7FF" style="--sw:#69A7FF" aria-label="Blue"></button><button data-color="#F5CB5C" style="--sw:#F5CB5C" aria-label="Gold"></button><button data-color="#FFFFFF" style="--sw:#FFFFFF" aria-label="White"></button></div></div></div>
             <div class="field-block"><div class="field-title"><label for="brightness">Native brightness</label><output id="brightnessVal">5 / 5</output></div><input class="range" id="brightness" type="range" min="0" max="5" value="5"></div>
@@ -45,35 +57,8 @@
             <div class="field-block direction-block"><div class="field-title"><label>Direction</label><span class="subtle">For supported effects</span></div><div class="segmented" id="directionSeg"><button data-dir="0" class="selected">←</button><button data-dir="1">→</button><button data-dir="2">↑</button><button data-dir="3">↓</button></div></div>
             <div class="panel-divider"></div>
             <button class="btn btn-outline btn-wide" id="openCustom">Open per-key colour editor <span>↗</span></button>
-            <p class="micro-copy">Per-key RGB uses a separate experimental command path. Apply only after reading the safety note.</p>
-          </div>
-        </div>
-        <div class="panel qmk-panel">
-          <div class="panel-head"><div><h2>200 Studio effects · Real-time Lighting</h2><p>Choose any effect, preview it, or stream animated per-key RGB frames to the keyboard. The desktop driver keeps running in the system tray.</p></div><span class="count-tag" id="effectCount">200 EFFECTS</span></div>
-          <div class="effect-toolbar">
-            <input id="effectSearch" type="search" placeholder="Search effects…" aria-label="Search effects">
-            <select id="effectCategory" aria-label="Filter effect category"><option value="all">All categories</option><option value="favorites">Favourites</option><option value="ambient">Ambient</option><option value="motion">Motion</option><option value="organic">Organic</option><option value="reactive">Reactive / typing</option><option value="nature">Nature</option><option value="cinematic">Cinematic</option><option value="geometric">Geometric</option><option value="rhythm">Rhythm</option><option value="party">Party</option></select>
-          </div>
-          <div id="effectCategoryTabs" class="effect-category-tabs" aria-label="Quick effect categories"></div>
-          <div class="effect-toolbar"><label for="effectSort">Sort</label><select id="effectSort"><option value="category">Category / A–Z</option><option value="name">Name A–Z</option></select><label for="effectFrameRate">Keyboard frame rate</label><select id="effectFrameRate"><option value="fast">30 FPS target (experimental)</option><option value="compatible">17 FPS compatibility</option></select></div>
-          <p class="micro-copy">30 FPS uses shorter USB packet delays. If lighting flickers or stalls, select compatibility mode. Actual USB FPS is displayed while streaming.</p>
-          <div class="palette-panel">
-            <div class="palette-heading"><div><strong>Curated colour palettes</strong><small>Multi-colour themes for Studio effects. The custom colour picker above remains available.</small></div><span id="paletteActiveName">Aurora</span></div>
-            <div class="palette-grid" id="paletteGrid" aria-label="Colour palette choices"></div>
-            <div class="custom-palette-builder">
-              <div class="custom-palette-builder-head"><div><strong>Build your own 5-colour palette</strong><small>Save named palettes and use all five colours in Studio effects</small></div><span class="custom-palette-count">5 COLOURS</span></div>
-              <div class="custom-palette-name"><label for="customPaletteName">Palette name</label><input id="customPaletteName" type="text" maxlength="32" placeholder="e.g. Midnight Neon" autocomplete="off"></div>
-              <div class="custom-palette-fields">
-                <div class="custom-palette-colour"><label for="customPaletteHex1">Colour 1</label><div class="custom-palette-colour-inputs"><input id="customPaletteColor1" type="color" value="#63f5c8" aria-label="Choose colour 1"><input id="customPaletteHex1" type="text" value="#63F5C8" maxlength="7" spellcheck="false" autocomplete="off" data-palette-hex="1" aria-label="HEX code for colour 1" placeholder="#RRGGBB"></div></div>
-                <div class="custom-palette-colour"><label for="customPaletteHex2">Colour 2</label><div class="custom-palette-colour-inputs"><input id="customPaletteColor2" type="color" value="#25c6c8" aria-label="Choose colour 2"><input id="customPaletteHex2" type="text" value="#25C6C8" maxlength="7" spellcheck="false" autocomplete="off" data-palette-hex="2" aria-label="HEX code for colour 2" placeholder="#RRGGBB"></div></div>
-                <div class="custom-palette-colour"><label for="customPaletteHex3">Colour 3</label><div class="custom-palette-colour-inputs"><input id="customPaletteColor3" type="color" value="#4c9dff" aria-label="Choose colour 3"><input id="customPaletteHex3" type="text" value="#4C9DFF" maxlength="7" spellcheck="false" autocomplete="off" data-palette-hex="3" aria-label="HEX code for colour 3" placeholder="#RRGGBB"></div></div>
-                <div class="custom-palette-colour"><label for="customPaletteHex4">Colour 4</label><div class="custom-palette-colour-inputs"><input id="customPaletteColor4" type="color" value="#9b82ff" aria-label="Choose colour 4"><input id="customPaletteHex4" type="text" value="#9B82FF" maxlength="7" spellcheck="false" autocomplete="off" data-palette-hex="4" aria-label="HEX code for colour 4" placeholder="#RRGGBB"></div></div>
-                <div class="custom-palette-colour"><label for="customPaletteHex5">Colour 5</label><div class="custom-palette-colour-inputs"><input id="customPaletteColor5" type="color" value="#d5a7ff" aria-label="Choose colour 5"><input id="customPaletteHex5" type="text" value="#D5A7FF" maxlength="7" spellcheck="false" autocomplete="off" data-palette-hex="5" aria-label="HEX code for colour 5" placeholder="#RRGGBB"></div></div>
-              </div>
-              <div class="custom-palette-actions"><button class="btn btn-quiet" id="newCustomPalette" type="button">＋ New palette</button><button class="btn btn-quiet" id="deleteCustomPalette" type="button" disabled>Delete selected</button><button class="btn btn-primary" id="saveCustomPalette" type="button">Save 5-colour palette</button></div>
-              <p class="custom-palette-hint">Enter HEX values with or without #. All five colours are required. Your palettes are saved in this browser/app and included in profile exports.</p>
-            </div>          </div>
-          <div class="effect-tuning-panel">
+            <p class="micro-copy">Per-key RGB uses a separate experimental command path. Apply only after reading the safety note.</p></div></div>
+            <div id="studioParameters" hidden><div class="effect-tuning-panel">
             <div class="effect-tuning-heading"><div><strong>Custom effect tuning</strong><small>Independent settings saved separately for each Studio effect; native AULA settings remain unchanged.</small></div><span class="tuning-pill">LIVE ADJUSTMENT</span></div>
             <div class="effect-tuning-grid">
               <div class="effect-tuning-control">
@@ -91,17 +76,31 @@
                 <button class="btn btn-outline" id="effectBrightnessAuto" type="button">Auto brightness</button>
               </div>
             </div>
-          </div>
-          <div class="qmk-effect-grid" id="qmkEffectGrid"></div>
-          <div class="effect-actions">
+          </div><div class="effect-actions">
             <button class="btn btn-outline" id="toggleEffectPreview">Preview in Studio</button>
             <button class="btn btn-primary" id="toggleEffectHardware">Start real-time lighting</button>
             <button class="btn btn-quiet" id="useNativeEffect">Use closest AULA effect</button>
             <span id="effectPreviewStatus">Software preview stopped</span>
+          </div></div>
+            <details class="palette-drawer"><summary>Colour palettes · custom five-colour editor</summary><div class="palette-panel">
+            <div class="palette-heading"><div><strong>Curated colour palettes</strong><small>Multi-colour themes for Studio effects. The custom colour picker above remains available.</small></div><span id="paletteActiveName">Aurora</span></div>
+            <div class="palette-grid" id="paletteGrid" aria-label="Colour palette choices"></div>
+            <div class="custom-palette-builder">
+              <div class="custom-palette-builder-head"><div><strong>Build your own 5-colour palette</strong><small>Save named palettes and use all five colours in Studio effects</small></div><span class="custom-palette-count">5 COLOURS</span></div>
+              <div class="custom-palette-name"><label for="customPaletteName">Palette name</label><input id="customPaletteName" type="text" maxlength="32" placeholder="e.g. Midnight Neon" autocomplete="off"></div>
+              <div class="custom-palette-fields">
+                <div class="custom-palette-colour"><label for="customPaletteHex1">Colour 1</label><div class="custom-palette-colour-inputs"><input id="customPaletteColor1" type="color" value="#63f5c8" aria-label="Choose colour 1"><input id="customPaletteHex1" type="text" value="#63F5C8" maxlength="7" spellcheck="false" autocomplete="off" data-palette-hex="1" aria-label="HEX code for colour 1" placeholder="#RRGGBB"></div></div>
+                <div class="custom-palette-colour"><label for="customPaletteHex2">Colour 2</label><div class="custom-palette-colour-inputs"><input id="customPaletteColor2" type="color" value="#25c6c8" aria-label="Choose colour 2"><input id="customPaletteHex2" type="text" value="#25C6C8" maxlength="7" spellcheck="false" autocomplete="off" data-palette-hex="2" aria-label="HEX code for colour 2" placeholder="#RRGGBB"></div></div>
+                <div class="custom-palette-colour"><label for="customPaletteHex3">Colour 3</label><div class="custom-palette-colour-inputs"><input id="customPaletteColor3" type="color" value="#4c9dff" aria-label="Choose colour 3"><input id="customPaletteHex3" type="text" value="#4C9DFF" maxlength="7" spellcheck="false" autocomplete="off" data-palette-hex="3" aria-label="HEX code for colour 3" placeholder="#RRGGBB"></div></div>
+                <div class="custom-palette-colour"><label for="customPaletteHex4">Colour 4</label><div class="custom-palette-colour-inputs"><input id="customPaletteColor4" type="color" value="#9b82ff" aria-label="Choose colour 4"><input id="customPaletteHex4" type="text" value="#9B82FF" maxlength="7" spellcheck="false" autocomplete="off" data-palette-hex="4" aria-label="HEX code for colour 4" placeholder="#RRGGBB"></div></div>
+                <div class="custom-palette-colour"><label for="customPaletteHex5">Colour 5</label><div class="custom-palette-colour-inputs"><input id="customPaletteColor5" type="color" value="#d5a7ff" aria-label="Choose colour 5"><input id="customPaletteHex5" type="text" value="#D5A7FF" maxlength="7" spellcheck="false" autocomplete="off" data-palette-hex="5" aria-label="HEX code for colour 5" placeholder="#RRGGBB"></div></div>
+              </div>
+              <div class="custom-palette-actions"><button class="btn btn-quiet" id="newCustomPalette" type="button">＋ New palette</button><button class="btn btn-quiet" id="deleteCustomPalette" type="button" disabled>Delete selected</button><button class="btn btn-primary" id="saveCustomPalette" type="button">Save 5-colour palette</button></div>
+              <p class="custom-palette-hint">Enter HEX values with or without #. All five colours are required. Your palettes are saved in this browser/app and included in profile exports.</p>
+            </div>          </div></details>
+            <details class="advanced-drawer"><summary>Connection &amp; streaming information</summary><p class="qmk-limit-note"><strong>Desktop driver:</strong> Closing this window hides Studio in the Windows system tray; the effect loop continues while the tray app is running. <strong>USB-C wired:</strong> all 200 PC-rendered Studio effects use AULA’s Real-time Lighting stream: a 04 20 header, eight 64-byte visual-order RGB blocks, then a 04 02 commit. <strong>2.4 GHz receiver:</strong> the receiver supports the keyboard’s built-in lighting modes and receiver settings, but not the PC-rendered 200-effect stream. Choose a native mode in the Lighting tab while connected wirelessly. Per-key RGB tables, remapping and macros also remain USB-C-only. Bluetooth is not a supported configuration transport.</p></details>
           </div>
-          <p class="qmk-limit-note"><strong>Desktop driver:</strong> Closing this window hides Studio in the Windows system tray; the effect loop continues while the tray app is running. <strong>USB-C wired:</strong> all 200 PC-rendered Studio effects use AULA’s Real-time Lighting stream: a 04 20 header, eight 64-byte visual-order RGB blocks, then a 04 02 commit. <strong>2.4 GHz receiver:</strong> the receiver supports the keyboard’s built-in lighting modes and receiver settings, but not the PC-rendered 200-effect stream. Choose a native mode in the Lighting tab while connected wirelessly. Per-key RGB tables, remapping and macros also remain USB-C-only. Bluetooth is not a supported configuration transport.</p>
         </div>
-        <div class="panel preview-panel"><div class="panel-head"><div><h2>Keyboard preview</h2><p>Click a key to inspect its physical index and LED index</p></div><span class="preview-tag">F75 MAX · 75% LAYOUT</span></div><div class="keyboard-stage"><div class="knob">◉</div><div class="keyboard" id="lightingKeyboard"></div></div><div class="keyboard-legend"><span><i class="legend-key"></i> Selected key</span><span><i class="legend-rgb"></i> Custom RGB colour</span><span class="mapping-note">Bottom row slots 95–98 from your XML</span></div></div>
       </section>
 
       <section class="page" id="page-screen">

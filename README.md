@@ -1,4 +1,4 @@
-# AULA F75 Max Studio — Windows Desktop Driver v0.11.0
+# AULA F75 Max Studio — Windows Desktop Driver v0.12.0
 
 An unofficial Windows desktop configurator for the AULA F75 Max. Version 0.9.0 supports both USB-C wired mode (`VID_0C45`, `PID_800A`) and the dedicated 2.4 GHz USB receiver (`VID_05AC`, `PID_024F`). The Electron app uses WebHID and keeps PC-rendered lighting active in the system tray while wired.
 
@@ -179,3 +179,6 @@ This project is proprietary. No permission or license is granted to use, reprodu
 
 ### v0.11.0
 200 effects, favourite stars, quick category filters and sorting. Experimental 30 FPS USB target shortens frame-only ACK and block delays, retains the handshake and report ordering, and reduces preview painting to 4 FPS. Compatibility mode retains the captured 58.7 ms cadence. Physical throughput and fast timing compatibility are not verified. Screen Sync retains existing transport timing.
+
+### v0.12.0
+Reference-inspired compact workspace, native/Studio tabs, local preview isolation, per-key drag brush/eraser/undo, and persistent light/dark theme. Native software preview approximates firmware patterns. All 200 Studio effects and existing palette controls remain available.
