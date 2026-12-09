@@ -197,9 +197,12 @@ function setEffectLibrary(library){
 function startLocalPreview(native=false){
   if(customEditing)return;
   previewNative=native;state.effectLab.preview=true;
+  if(effectRaf)cancelAnimationFrame(effectRaf);
+  effectRaf=0;
+  renderEffectPreviewFrame(performance.now());
   $('toggleEffectPreview').textContent='Stop preview';
   $('effectPreviewStatus').textContent='Local preview · keyboard unchanged';
-  if(!effectRaf)effectRaf=requestAnimationFrame(effectPreviewLoop);
+  if(desktopWindowFocused)effectRaf=requestAnimationFrame(effectPreviewLoop);
 }
 function currentEffectConfig(){
   return {effectId:state.effectLab.selected,color:state.lighting.color,...effectRenderOptions(),paletteColors:[...paletteColors()],frameRate:$('effectFrameRate').value};
@@ -362,6 +365,31 @@ function renderEffectCategoryTabs(){
     b.addEventListener('click',()=>{$('effectCategory').value=id;renderQmkEffectCards();});return b;
   }));
 }
+function applySelectedStudioEffect(){
+  if(!hardwareEffectRunning||screenSyncActive)return false;
+  const oldId=liveEffectConfig?.effectId;
+  liveEffectConfig=previewOnly?currentEffectConfig():null;
+  if(oldId!==state.effectLab.selected)clearReactiveActivity();
+  syncDesktopReactiveCapture();
+  publishDesktopLightingState(true);
+  $('effectPreviewStatus').textContent='Keyboard · '+effectDefinition().name;
+  return true;
+}
+function selectStudioEffect(id){
+  if(!QMK_EFFECTS.some(e=>e.id===id))return;
+  cacheCurrentEffectControls();
+  state.effectLab.selected=id;
+  activateEffectControls(id);
+  if(customEditing){finishBrushStroke();customEditing=false;$('keyColorTools')?.remove();renderKeyboard('lightingKeyboard','lighting');}
+  previewNative=false;
+  renderQmkEffectCards();syncEffectTuningUI();saveState();
+  $('activeEffectLabel').textContent=effectDefinition().name;
+  if(hardwareEffectRunning&&!screenSyncActive&&!previewOnly){
+    applySelectedStudioEffect();
+    if(effectRaf)cancelAnimationFrame(effectRaf);effectRaf=0;
+    renderEffectPreviewFrame(performance.now());
+  }else startLocalPreview(false);
+}
 function renderQmkEffectCards() {
   const host=$('qmkEffectGrid'); if(!host) return;
   const query=($('effectSearch').value||'').trim().toLowerCase();
@@ -380,16 +408,7 @@ function renderQmkEffectCards() {
     const desc=document.createElement('span'); desc.textContent=effect.description;
     const tag=document.createElement('small'); tag.textContent=effect.aulaMode===null?'Live RGB stream · Studio effect':`Live RGB stream · Native match: ${MODES[effect.aulaMode][0]}`;
     b.append(name,desc,tag);
-    b.addEventListener('click',()=>{
-      cacheCurrentEffectControls();
-      state.effectLab.selected=effect.id;
-      activateEffectControls(effect.id);
-      renderQmkEffectCards(); syncEffectTuningUI(); saveState();
-      $('activeEffectLabel').textContent=effect.name;
-      if(previewOnly&&!customEditing)startLocalPreview(false);
-      if(hardwareEffectRunning && !screenSyncActive && !previewOnly) { liveEffectConfig=null;publishDesktopLightingState(true); syncDesktopReactiveCapture(); }
-      if(state.effectLab.preview && !hardwareEffectRunning){$('effectPreviewStatus').textContent=`Previewing · ${effect.name}`;renderEffectPreviewFrame(performance.now());}
-    });
+    b.addEventListener('click',()=>selectStudioEffect(effect.id));
     const wrapper=document.createElement('div');wrapper.className='effect-card-wrap';
     const favorite=document.createElement('button');favorite.type='button';favorite.className='effect-favorite';favorite.textContent=effectFavorites.has(effect.id)?'★':'☆';favorite.setAttribute('aria-label','Toggle favourite: '+effect.name);favorite.setAttribute('aria-pressed',String(effectFavorites.has(effect.id)));
     favorite.addEventListener('click',()=>{if(effectFavorites.has(effect.id))effectFavorites.delete(effect.id);else effectFavorites.add(effect.id);try{localStorage.setItem('aula-effect-favorites',JSON.stringify([...effectFavorites]));}catch{}renderQmkEffectCards();});wrapper.append(b,favorite);host.append(wrapper);
@@ -467,8 +486,9 @@ function renderEffectPreviewFrame(now){
 function effectPreviewLoop(now){
   if(!state.effectLab.preview || !desktopWindowFocused){effectRaf=0;return;}
   if(customEditing){effectRaf=0;return;}
-  renderEffectPreviewFrame(now);
-  effectRaf=requestAnimationFrame(effectPreviewLoop);
+  effectRaf=0;
+  try{renderEffectPreviewFrame(now);}catch(error){log('Preview frame failed: '+error.message,'error');}
+  if(state.effectLab.preview&&desktopWindowFocused&&!customEditing)effectRaf=requestAnimationFrame(effectPreviewLoop);
 }
 function stopEffectPreview(){
   state.effectLab.preview=false;
@@ -602,7 +622,7 @@ async function hardwareEffectLoop() {
     if(frames%10===0) {
       const fps=(frames*1000/Math.max(1,performance.now()-windowStart)).toFixed(1);
       const status=desktopWindowFocused && !document.hidden ? $('effectPreviewStatus') : null;
-      if(status && !screenSyncActive) status.textContent=`AULA Real-time Lighting · ${fps} FPS · ${effectDefinition().name}`;
+      if(status && !screenSyncActive) status.textContent=`Keyboard · ${fps} FPS · ${effect.name}${previewOnly&&effect.id!==state.effectLab.selected?' · Local preview: '+effectDefinition().name:''}`;
       if(screenSyncActive && desktopWindowFocused && !document.hidden)$('screenStatus').textContent='Running · '+fps+' USB FPS';
       frames=0;windowStart=performance.now();
     }
@@ -638,6 +658,7 @@ async function stopHardwareEffect(restoreNative=true) {
 }
 async function toggleHardwareEffect() {
   if(hardwareEffectRunning) {
+    if(!screenSyncActive && previewOnly && liveEffectConfig?.effectId!==state.effectLab.selected){applySelectedStudioEffect();return;}
     await stopHardwareEffect(true);
     toast('Custom effect stopped; native AULA lighting restored.');
     return;
@@ -679,10 +700,10 @@ async function useClosestNativeEffect(){
   toast(`${effect.name} mapped to AULA ${MODES[effect.aulaMode][0]}. Press Apply to keyboard to send it.`);
 }
 function capturePreviewTyping(event){
-  if(!state.effectLab.preview || !isReactiveEffect()) return;
+  if(!state.effectLab.preview || (effectDefinition().category!=='reactive'&&!isReactiveEffect())) return;
   // The desktop global hook covers keys while another app is focused. Skip
   // window key events during hardware streaming so each press is counted once.
-  if(hardwareEffectRunning && window.aulaDesktop?.isDesktop) return;
+  if(hardwareEffectRunning && window.aulaDesktop?.isDesktop && isReactiveEffect()&&!screenSyncActive) return;
   if(event.target && /INPUT|TEXTAREA|SELECT|BUTTON/.test(event.target.tagName)) return;
   const usage=reactiveInputMap.browserCodeToHidUsage?.[event.code];
   if(Number.isInteger(usage)) recordReactiveActivity(usage,event.type!=='keyup');
@@ -978,7 +999,7 @@ function wireEvents() {
   $('speed').addEventListener('input',e=>{state.lighting.speed=Number(e.target.value);$('speedVal').textContent=`${e.target.value} / 5`;saveState();});
   $('rainbow').addEventListener('change',e=>{state.lighting.rainbow=e.target.checked;saveState();});
   $('directionSeg').addEventListener('click',e=>{const b=e.target.closest('button[data-dir]');if(!b)return;state.lighting.direction=Number(b.dataset.dir);syncLightingUI();saveState();});
-  $('applyLighting').addEventListener('click',async()=>{try{if(effectLibrary==='studio'){if(hardwareEffectRunning&&!screenSyncActive){liveEffectConfig=previewOnly?currentEffectConfig():null;syncDesktopReactiveCapture();publishDesktopLightingState(true);toast('Studio effect applied.');return;}if(hardwareEffectRunning)await stopHardwareEffect(true);await toggleHardwareEffect();return;}await stopHardwareEffect(false);await driver.applyLighting({mode:state.lighting.mode,rgb:[0,2,4].map(i=>parseInt(state.lighting.color.slice(1).slice(i,i+2),16)),rainbow:state.lighting.rainbow,brightness:state.lighting.brightness,speed:state.lighting.speed,direction:state.lighting.direction});toast('Lighting applied to the keyboard.');}catch(e){log(e.message,'error');toast(e.message,'error');}});
+  $('applyLighting').addEventListener('click',async()=>{try{if(effectLibrary==='studio'){if(applySelectedStudioEffect()){toast('Studio effect applied.');return;}if(hardwareEffectRunning)await stopHardwareEffect(true);await toggleHardwareEffect();return;}await stopHardwareEffect(false);await driver.applyLighting({mode:state.lighting.mode,rgb:[0,2,4].map(i=>parseInt(state.lighting.color.slice(1).slice(i,i+2),16)),rainbow:state.lighting.rainbow,brightness:state.lighting.brightness,speed:state.lighting.speed,direction:state.lighting.direction});toast('Lighting applied to the keyboard.');}catch(e){log(e.message,'error');toast(e.message,'error');}});
   $('resetLighting').addEventListener('click',async()=>{if(!previewOnly)await stopHardwareEffect(true);finishBrushStroke();brushUndo=[];state.lighting={...DEFAULT_LIGHT};state.perKeyColors={};state.lightingSelection=[];customEditing=false;$('keyColorTools')?.remove();syncLightingUI();saveState();if(previewOnly)startLocalPreview(effectLibrary==='native');toast('Lighting preview reset.');});
   $('effectSearch').addEventListener('input',renderQmkEffectCards);
   $('effectCategory').addEventListener('change',renderQmkEffectCards);
