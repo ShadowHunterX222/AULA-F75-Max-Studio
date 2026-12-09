@@ -16,7 +16,7 @@ const REALTIME_BLOCK_GAP_MS = 3;
 const REALTIME_PRE_COMMIT_MS = 9;
 const REALTIME_ENTER_SETTLE_MS = 200;
 export const REALTIME_FRAME_MS = 58.7;
-export const REALTIME_FAST_FRAME_MS = 1000 / 30;
+export const REALTIME_FAST_FRAME_MS = 1000 / 40; // headroom for a 30 FPS minimum goal
 const TABLE_SIZE = 0x240;
 const TRAILER = [0xaa, 0x55];
 
@@ -378,13 +378,13 @@ export class AulaHID {
     // Steady-state vendor stream: 04 20 (byte 8 = 8), eight raw 64-byte
     // colour blocks, then 04 02. The host-control handshake happens once
     // before the first frame; there is no begin/end around each frame.
-    await this.sendRealtimeCommand(0x20, { 8: packets.length }, 'frame header 04 20', fast ? 2 : REALTIME_ACK_MS);
+    await this.sendRealtimeCommand(0x20, { 8: packets.length }, 'frame header 04 20', fast ? 1 : REALTIME_ACK_MS);
     for (let i = 0; i < packets.length; i++) {
       await this.device.sendFeatureReport(0, packets[i]);
-      if (i < packets.length - 1) await sleep(fast ? 1 : REALTIME_BLOCK_GAP_MS);
+      if (!fast && i < packets.length - 1) await sleep(REALTIME_BLOCK_GAP_MS);
     }
-    await sleep(fast ? 2 : REALTIME_PRE_COMMIT_MS);
-    await this.sendRealtimeCommand(0x02, {}, 'frame commit 04 02', fast ? 2 : REALTIME_ACK_MS);
+    await sleep(fast ? 1 : REALTIME_PRE_COMMIT_MS);
+    await this.sendRealtimeCommand(0x02, {}, 'frame commit 04 02', fast ? 1 : REALTIME_ACK_MS);
   }
   async command(op, fields = {}) {
     this.onLog(`→ command 04 ${op.toString(16).padStart(2,'0')}`, 'info');
