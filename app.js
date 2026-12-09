@@ -238,7 +238,7 @@ function setDesktopWindowFocus(focused){
   if(!desktopWindowFocused){
     // Pause only the optional software preview when Studio loses focus.
     // The hardware loop remains active so the keyboard keeps receiving frames.
-    if(!hardwareEffectRunning && effectRaf){cancelAnimationFrame(effectRaf);effectRaf=0;}
+    if(effectRaf){cancelAnimationFrame(effectRaf);effectRaf=0;}
     return;
   }
   if(state.effectLab.preview && (!hardwareEffectRunning||previewOnly) && !effectRaf){
@@ -466,6 +466,7 @@ function renderEffectPreviewFrame(now){
 }
 function effectPreviewLoop(now){
   if(!state.effectLab.preview || !desktopWindowFocused){effectRaf=0;return;}
+  if(customEditing){effectRaf=0;return;}
   renderEffectPreviewFrame(now);
   effectRaf=requestAnimationFrame(effectPreviewLoop);
 }
@@ -594,7 +595,7 @@ async function hardwareEffectLoop() {
     }else previousFrame=null;
     previousEffect=effect.id;previousTime=frameStart;
     try { await driver.streamRealtimeFrame(frame,ledIndices,fast); } catch(error) {
-      if(fast){fastFailed=true;$(screenSyncActive?'screenFrameRate':'effectFrameRate').value='compatible';log('Performance mode transfer failed; stop and restart using compatibility mode.','error');}throw error;
+      if(fast){fastFailed=true;$(screenSyncActive?'screenFrameRate':'effectFrameRate').value='compatible';if(liveEffectConfig)liveEffectConfig.frameRate='compatible';log('Performance mode transfer failed; stop and restart using compatibility mode.','error');}throw error;
     }
     if(!screenSyncActive && frameStart-lastPreviewPaint>=250 && desktopWindowFocused && !document.hidden && !customEditing && !(previewOnly&&state.effectLab.preview)){paintEffectPreviewFrame(frame);lastPreviewPaint=frameStart;}
     frames++;
@@ -617,7 +618,7 @@ async function hardwareEffectLoop() {
   }
 }
 function publishDesktopLightingState(active){
-  try { window.aulaDesktop?.setLightingState?.(Boolean(active),active?(screenSyncActive?'Screen Sync':effectDefinition().name):''); } catch {}
+  try { window.aulaDesktop?.setLightingState?.(Boolean(active),active?(screenSyncActive?'Screen Sync':(QMK_EFFECTS.find(e=>e.id===liveEffectConfig?.effectId)||effectDefinition()).name):''); } catch {}
 }
 async function stopHardwareEffect(restoreNative=true) {
   const wasRunning=hardwareEffectRunning;
@@ -978,7 +979,7 @@ function wireEvents() {
   $('rainbow').addEventListener('change',e=>{state.lighting.rainbow=e.target.checked;saveState();});
   $('directionSeg').addEventListener('click',e=>{const b=e.target.closest('button[data-dir]');if(!b)return;state.lighting.direction=Number(b.dataset.dir);syncLightingUI();saveState();});
   $('applyLighting').addEventListener('click',async()=>{try{if(effectLibrary==='studio'){if(hardwareEffectRunning&&!screenSyncActive){liveEffectConfig=previewOnly?currentEffectConfig():null;syncDesktopReactiveCapture();publishDesktopLightingState(true);toast('Studio effect applied.');return;}if(hardwareEffectRunning)await stopHardwareEffect(true);await toggleHardwareEffect();return;}await stopHardwareEffect(false);await driver.applyLighting({mode:state.lighting.mode,rgb:[0,2,4].map(i=>parseInt(state.lighting.color.slice(1).slice(i,i+2),16)),rainbow:state.lighting.rainbow,brightness:state.lighting.brightness,speed:state.lighting.speed,direction:state.lighting.direction});toast('Lighting applied to the keyboard.');}catch(e){log(e.message,'error');toast(e.message,'error');}});
-  $('resetLighting').addEventListener('click',async()=>{await stopHardwareEffect(false);state.lighting={...DEFAULT_LIGHT};state.perKeyColors={};state.lightingSelection=[];customEditing=false;$('keyColorTools')?.remove();syncLightingUI();saveState();toast('Lighting preview reset.');});
+  $('resetLighting').addEventListener('click',async()=>{if(!previewOnly)await stopHardwareEffect(true);finishBrushStroke();brushUndo=[];state.lighting={...DEFAULT_LIGHT};state.perKeyColors={};state.lightingSelection=[];customEditing=false;$('keyColorTools')?.remove();syncLightingUI();saveState();if(previewOnly)startLocalPreview(effectLibrary==='native');toast('Lighting preview reset.');});
   $('effectSearch').addEventListener('input',renderQmkEffectCards);
   $('effectCategory').addEventListener('change',renderQmkEffectCards);
   $('effectSort').addEventListener('change',renderQmkEffectCards);
@@ -992,7 +993,7 @@ function wireEvents() {
   $('effectColor').addEventListener('input',()=>{if(state.effectLab.preview)renderEffectPreviewFrame(performance.now());});
   window.addEventListener('keydown',capturePreviewTyping);
   window.addEventListener('keyup',capturePreviewTyping);
-  $('openCustom').addEventListener('click',()=>{customEditing=!customEditing;if(customEditing){addCustomTools();toast('Brush ready. Drag across keys to paint.');}else{finishBrushStroke();$('keyColorTools')?.remove();}renderKeyboard('lightingKeyboard','lighting');});
+  $('openCustom').addEventListener('click',()=>{customEditing=!customEditing;if(customEditing){addCustomTools();toast('Brush ready. Drag across keys to paint.');}else{finishBrushStroke();$('keyColorTools')?.remove();if(previewOnly)startLocalPreview(effectLibrary==='native');}renderKeyboard('lightingKeyboard','lighting');});
   const paintHost=$('lightingKeyboard');
   paintHost.addEventListener('pointerdown',e=>{if(!customEditing||$('brushMode')?.value==='select'||e.button!==0)return;const key=e.target.closest('[data-light-index]');if(!key)return;e.preventDefault();beginBrushStroke();paintHost.setPointerCapture(e.pointerId);paintBrushKey(key);});
   paintHost.addEventListener('pointermove',e=>{if(!brushStroke)return;const key=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-light-index]');if(key&&paintHost.contains(key))paintBrushKey(key);});
