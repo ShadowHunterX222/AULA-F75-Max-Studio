@@ -29,6 +29,7 @@ let selectedKeyIndex = null;
 let selectedMacroIndex = null;
 let driver;
 let effectRaf = 0;
+let lastLocalPaint=0;
 let desktopWindowFocused = true;
 let effectActivity = new Map();
 let heldReactiveKeys = new Set();
@@ -474,7 +475,7 @@ function paintEffectPreviewFrame(frame){
   if(!desktopWindowFocused || document.hidden || lightingKeyNodes.size===0) return;
   for(const [lightIndex,button] of lightingKeyNodes){
     const raw=frame[lightIndex];
-    if(raw){const color=Array.isArray(raw)?`rgb(${raw[0]}, ${raw[1]}, ${raw[2]})`:raw;button.style.background=color;button.style.borderColor=color;button.style.boxShadow='0 0 12px color-mix(in srgb, '+color+', transparent 58%)';}
+    if(raw){const color=Array.isArray(raw)?`rgb(${raw[0]}, ${raw[1]}, ${raw[2]})`:raw;button.style.background=color;button.style.borderColor=color;button.style.boxShadow='none';}
   }
 }
 function renderEffectPreviewFrame(now){
@@ -487,7 +488,8 @@ function effectPreviewLoop(now){
   if(!state.effectLab.preview || !desktopWindowFocused){effectRaf=0;return;}
   if(customEditing){effectRaf=0;return;}
   effectRaf=0;
-  try{renderEffectPreviewFrame(now);}catch(error){log('Preview frame failed: '+error.message,'error');}
+  const interval=hardwareEffectRunning?250:33;
+  if(now-lastLocalPaint>=interval){lastLocalPaint=now;try{renderEffectPreviewFrame(now);}catch(error){log('Preview frame failed: '+error.message,'error');}}
   if(state.effectLab.preview&&desktopWindowFocused&&!customEditing)effectRaf=requestAnimationFrame(effectPreviewLoop);
 }
 function stopEffectPreview(){
@@ -609,9 +611,8 @@ async function hardwareEffectLoop() {
     const effect=QMK_EFFECTS.find(e=>e.id===config.effectId)||effectDefinition();
     if(!screenSyncActive && effect.category!=='reactive' && effect.id!=='pixel_sort' && effect.id!=='none'){
       const alpha=1-Math.exp(-Math.max(1,frameStart-previousTime)/14);
-      const filtered={};
-      for(const idx of ledIndices){const rgb=frame[idx]||[0,0,0],old=previousEffect===effect.id?previousFrame?.[idx]:null;filtered[idx]=rgb.map((v,c)=>old?old[c]+(v-old[c])*alpha:v);}
-      previousFrame=filtered;frame=Object.fromEntries(Object.entries(filtered).map(([idx,rgb])=>[idx,rgb.map(Math.round)]));
+      if(previousEffect!==effect.id||!previousFrame)previousFrame={};
+      for(const idx of ledIndices){const rgb=frame[idx]||[0,0,0];let old=previousFrame[idx];if(!old)old=previousFrame[idx]=rgb.slice();for(let c=0;c<3;c++){old[c]+=(rgb[c]-old[c])*alpha;rgb[c]=Math.round(old[c]);}}
     }else previousFrame=null;
     previousEffect=effect.id;previousTime=frameStart;
     try { await driver.streamRealtimeFrame(frame,ledIndices,fast); } catch(error) {
@@ -622,7 +623,7 @@ async function hardwareEffectLoop() {
     if(frames%10===0) {
       const fps=(frames*1000/Math.max(1,performance.now()-windowStart)).toFixed(1);
       const status=desktopWindowFocused && !document.hidden ? $('effectPreviewStatus') : null;
-      if(status && !screenSyncActive) status.textContent=`Keyboard · ${fps} FPS · ${effect.name}${previewOnly&&effect.id!==state.effectLab.selected?' · Local preview: '+effectDefinition().name:''}`;
+      if(status && !screenSyncActive) status.textContent=`USB · ${fps} FPS${fast&&Number(fps)<30?' (below target)':''} · ${effect.name}${previewOnly&&effect.id!==state.effectLab.selected?' · Local preview: '+effectDefinition().name:''}`;
       if(screenSyncActive && desktopWindowFocused && !document.hidden)$('screenStatus').textContent='Running · '+fps+' USB FPS';
       frames=0;windowStart=performance.now();
     }
@@ -634,7 +635,7 @@ async function hardwareEffectLoop() {
     previousPeriod=period;deadline+=period;
     const now=performance.now();
     if(deadline<now)deadline=now;
-    await sleepMs(Math.max(1,deadline-now));
+    if(deadline>now+1)await sleepMs(deadline-now);else await sleepMs(0);
   }
 }
 function publishDesktopLightingState(active){
