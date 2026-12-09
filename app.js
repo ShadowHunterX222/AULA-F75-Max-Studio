@@ -21,6 +21,7 @@ const DEFAULT_LIGHT = { mode:11, color:'#9B82FF', rainbow:true, brightness:5, sp
 const DEFAULT_SETTINGS = { disableWin:false, disableAltF4:false, disableAltTab:false, fnToggle:false, sleep:0, response:0 };
 let keys = [];
 let customEditing = false;
+let effectLibrary='native', previewOnly=true, previewNative=false, liveEffectConfig=null, brushStroke=null, brushUndo=[];
 let toastTimer = null;
 let pendingRiskAction = null;
 let selectedLayer = 'base';
@@ -150,11 +151,13 @@ function renderKeyboard(targetId, type) {
       if(color) { button.style.background=`linear-gradient(145deg,${color},${shade(color,-45)})`; button.style.borderColor=color; button.classList.add('modified'); }
       if(state.lightingSelection.includes(k.light_index)) button.classList.add('selected');
       button.addEventListener('click',ev=>{
+        if(customEditing&&$('brushMode')?.value!=='select'){if(ev.detail===0){beginBrushStroke();paintBrushKey(button);finishBrushStroke();}return;}
         if(ev.ctrlKey||ev.metaKey||ev.shiftKey) {
           const s=new Set(state.lightingSelection); s.has(k.light_index)?s.delete(k.light_index):s.add(k.light_index); state.lightingSelection=[...s];
         } else state.lightingSelection=[k.light_index];
         renderKeyboard('lightingKeyboard','lighting');
         updateCustomToolsSelection();
+        if($('selectedLedInfo'))$('selectedLedInfo').textContent=k.name+' · LED '+k.light_index+' · Key '+k.key_index+' · '+(state.perKeyColors[String(k.light_index)]||'Default');
       });
     } else {
       const action=state.keymaps[selectedLayer]?.[String(k.key_index)];
@@ -175,6 +178,32 @@ function shade(hex, amount) {
   return '#'+rgb.map(c=>Math.max(0,Math.min(255,c+amount)).toString(16).padStart(2,'0')).join('');
 }
 
+function setTheme(theme){
+  document.documentElement.dataset.theme=theme;
+  document.documentElement.style.colorScheme=theme;
+  $('themeToggle').textContent=theme==='light'?'☾ Dark':'☀ Light';
+  try{localStorage.setItem('aula-theme',theme);}catch{}
+}
+function setEffectLibrary(library){
+  effectLibrary=library;
+  for(const name of ['native','studio']){
+    $(name+'Library').hidden=name!==library;
+    $(name+'Parameters').hidden=name!==library;
+  }
+  document.querySelectorAll('[data-effect-library]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.effectLibrary===library)));
+  $('activeEffectLabel').textContent=library==='native'?MODES[state.lighting.mode][0]:effectDefinition().name;
+  if(previewOnly&&!customEditing)startLocalPreview(library==='native');
+}
+function startLocalPreview(native=false){
+  if(customEditing)return;
+  previewNative=native;state.effectLab.preview=true;
+  $('toggleEffectPreview').textContent='Stop preview';
+  $('effectPreviewStatus').textContent='Local preview · keyboard unchanged';
+  if(!effectRaf)effectRaf=requestAnimationFrame(effectPreviewLoop);
+}
+function currentEffectConfig(){
+  return {effectId:state.effectLab.selected,color:state.lighting.color,...effectRenderOptions(),paletteColors:[...paletteColors()],frameRate:$('effectFrameRate').value};
+}
 function renderModes() {
   const host=$('modeGrid'); host.replaceChildren();
   MODES.forEach((m,i)=>{
@@ -182,10 +211,10 @@ function renderModes() {
     const icon=document.createElement('span'); icon.className='mode-icon'; icon.textContent=m[1];
     const name=document.createElement('span'); name.className='mode-name'; name.textContent=m[0];
     const sub=document.createElement('div'); sub.className='mode-sub'; sub.textContent=m[2];
-    b.append(icon,name,sub); b.addEventListener('click',()=>{state.lighting.mode=i; renderModes(); saveState();}); host.append(b);
+    b.append(icon,name,sub); b.addEventListener('click',()=>{state.lighting.mode=i; renderModes(); saveState();$('activeEffectLabel').textContent=m[0];if(previewOnly&&!customEditing)startLocalPreview(true);}); host.append(b);
   });
 }
-function isReactiveEffect(){ return effectDefinition().category==='reactive'; }
+function isReactiveEffect(){ return (QMK_EFFECTS.find(e=>e.id===(hardwareEffectRunning&&liveEffectConfig?liveEffectConfig.effectId:state.effectLab.selected))||effectDefinition()).category==='reactive'; }
 function recordReactiveActivity(hidUsage, isDown=true){
   const lightIndex=lightIndexByHidUsage.get(Number(hidUsage));
   if(lightIndex===undefined)return;
@@ -212,7 +241,7 @@ function setDesktopWindowFocus(focused){
     if(!hardwareEffectRunning && effectRaf){cancelAnimationFrame(effectRaf);effectRaf=0;}
     return;
   }
-  if(state.effectLab.preview && !hardwareEffectRunning && !effectRaf){
+  if(state.effectLab.preview && (!hardwareEffectRunning||previewOnly) && !effectRaf){
     effectRaf=requestAnimationFrame(effectPreviewLoop);
   }
 }
@@ -356,7 +385,9 @@ function renderQmkEffectCards() {
       state.effectLab.selected=effect.id;
       activateEffectControls(effect.id);
       renderQmkEffectCards(); syncEffectTuningUI(); saveState();
-      if(hardwareEffectRunning && !screenSyncActive) { publishDesktopLightingState(true); syncDesktopReactiveCapture(); }
+      $('activeEffectLabel').textContent=effect.name;
+      if(previewOnly&&!customEditing)startLocalPreview(false);
+      if(hardwareEffectRunning && !screenSyncActive && !previewOnly) { liveEffectConfig=null;publishDesktopLightingState(true); syncDesktopReactiveCapture(); }
       if(state.effectLab.preview && !hardwareEffectRunning){$('effectPreviewStatus').textContent=`Previewing · ${effect.name}`;renderEffectPreviewFrame(performance.now());}
     });
     const wrapper=document.createElement('div');wrapper.className='effect-card-wrap';
@@ -428,8 +459,9 @@ function paintEffectPreviewFrame(frame){
   }
 }
 function renderEffectPreviewFrame(now){
-  if(!keys.length) return;
-  const frame=renderQmkEffectFrame({effectId:state.effectLab.selected,keys,timeMs:now,color:state.lighting.color,...effectRenderOptions(),activity:effectActivity,heldReactiveKeys,paletteColors:paletteColors()});
+  if(!keys.length||customEditing) return;
+  const nativeId=QMK_EFFECTS.find(e=>e.aulaMode===state.lighting.mode)?.id||'solid_color';
+  const frame=renderQmkEffectFrame({effectId:previewNative?nativeId:state.effectLab.selected,keys,timeMs:now,color:state.lighting.color,...(previewNative?{speed:state.lighting.speed,brightness:state.lighting.brightness}:effectRenderOptions()),activity:effectActivity,heldReactiveKeys,paletteColors:previewNative?[]:paletteColors()});
   paintEffectPreviewFrame(frame);
 }
 function effectPreviewLoop(now){
@@ -450,8 +482,9 @@ function stopEffectPreview(){
   saveState();
 }
 async function toggleEffectPreview(){
-  if(hardwareEffectRunning){await stopHardwareEffect(true);toast('Hardware effect stopped; native AULA lighting restored.');return;}
-  if(state.effectLab.preview){stopEffectPreview();return;}
+  if(state.effectLab.preview && (!hardwareEffectRunning||previewOnly)){state.effectLab.preview=false;if(effectRaf)cancelAnimationFrame(effectRaf);effectRaf=0;$('toggleEffectPreview').textContent='Preview in Studio';renderKeyboard('lightingKeyboard','lighting');return;}
+  if(hardwareEffectRunning&&!previewOnly){await stopHardwareEffect(true);return;}
+  previewNative=false;
   state.effectLab.preview=true;
   $('toggleEffectPreview').textContent='Stop preview';
   $('effectPreviewStatus').textContent=`Previewing · ${effectDefinition().name}`;
@@ -543,15 +576,16 @@ async function hardwareEffectLoop() {
     const frameStart=performance.now();
     // Produce numeric RGB directly for HID: no CSS string formatting and no
     // per-frame regex parsing. The same frame is reused for the UI preview.
-    let frame=screenSyncActive?screenFrame(frameStart):renderQmkEffectFrame({effectId:state.effectLab.selected,keys,timeMs:frameStart,color:state.lighting.color,...effectRenderOptions(),activity:effectActivity,heldReactiveKeys,paletteColors:paletteColors(),outputFormat:'rgb'});
+    const config=liveEffectConfig||currentEffectConfig();
+    let frame=screenSyncActive?screenFrame(frameStart):renderQmkEffectFrame({...config,keys,timeMs:frameStart,activity:effectActivity,heldReactiveKeys,outputFormat:'rgb'});
     // Painting 82 DOM keys at the USB frame rate can add renderer jitter.
     // Keep the physical stream at its stable cadence and refresh the optional
     // on-screen preview at up to 4 FPS while hardware streaming.
     if(!hardwareEffectRunning)break;
-    const fast=!fastFailed && $(screenSyncActive?'screenFrameRate':'effectFrameRate')?.value==='fast';
+    const fast=!fastFailed && (screenSyncActive?$('screenFrameRate')?.value:config.frameRate)==='fast';
     // Small temporal filter for ambient/motion effects, preserving sharp
     // reactive hits and the explicit pixel-sort swap interpolation.
-    const effect=effectDefinition();
+    const effect=QMK_EFFECTS.find(e=>e.id===config.effectId)||effectDefinition();
     if(!screenSyncActive && effect.category!=='reactive' && effect.id!=='pixel_sort' && effect.id!=='none'){
       const alpha=1-Math.exp(-Math.max(1,frameStart-previousTime)/14);
       const filtered={};
@@ -562,7 +596,7 @@ async function hardwareEffectLoop() {
     try { await driver.streamRealtimeFrame(frame,ledIndices,fast); } catch(error) {
       if(fast){fastFailed=true;$(screenSyncActive?'screenFrameRate':'effectFrameRate').value='compatible';log('Performance mode transfer failed; stop and restart using compatibility mode.','error');}throw error;
     }
-    if(!screenSyncActive && frameStart-lastPreviewPaint>=250 && desktopWindowFocused && !document.hidden){paintEffectPreviewFrame(frame);lastPreviewPaint=frameStart;}
+    if(!screenSyncActive && frameStart-lastPreviewPaint>=250 && desktopWindowFocused && !document.hidden && !customEditing && !(previewOnly&&state.effectLab.preview)){paintEffectPreviewFrame(frame);lastPreviewPaint=frameStart;}
     frames++;
     if(frames%10===0) {
       const fps=(frames*1000/Math.max(1,performance.now()-windowStart)).toFixed(1);
@@ -591,6 +625,7 @@ async function stopHardwareEffect(restoreNative=true) {
   syncDesktopReactiveCapture();
   if(hardwareEffectTask) { try { await hardwareEffectTask; } catch {} }
   hardwareEffectTask=null;
+  liveEffectConfig=null;
   resetScreenSync();
   publishDesktopLightingState(false);
   stopEffectPreview();
@@ -612,6 +647,7 @@ async function toggleHardwareEffect() {
   clearReactiveActivity();
   showRisk(`This uses AULA's built-in Real-time Lighting mode. Studio first enters host-control mode once using the captured 04 18 → 04 28 → host clock block → 04 02 setup. Then each animation frame uses the vendor's steady-state 04 20 header, eight 64-byte colour blocks (512 bytes total, packed in visual order), and 04 02 frame commit. It does not use the persistent 04 23 per-key palette write or send 04 18 / 04 F0 on every frame. The packet order is adapted from captures for the 0C45:800A family and uses the supplied F75 Max 82-key layout. Stop the stream to restore native AULA lighting.${reactivePrivacy}`,async()=>{
     await driver.enterRealtimePreview();
+    liveEffectConfig=previewOnly?currentEffectConfig():null;
     hardwareEffectRunning=true;
     syncDesktopReactiveCapture();
     publishDesktopLightingState(true);
@@ -621,6 +657,7 @@ async function toggleHardwareEffect() {
     $('effectPreviewStatus').textContent=`Starting hardware stream · ${effectDefinition().name}`;
     if(effectRaf) cancelAnimationFrame(effectRaf);
     effectRaf=0; // hardware loop owns preview updates while streaming
+    if(previewOnly)startLocalPreview(false);
     hardwareEffectTask=hardwareEffectLoop().catch(async error=>{
       hardwareEffectRunning=false;hardwareEffectTask=null;syncDesktopReactiveCapture();publishDesktopLightingState(false);stopEffectPreview();
       $('toggleEffectHardware').textContent='Start real-time lighting';
@@ -660,12 +697,29 @@ function syncLightingUI() {
   document.querySelectorAll('#directionSeg button').forEach(b=>b.classList.toggle('selected',Number(b.dataset.dir)===state.lighting.direction));
   renderModes(); renderKeyboard('lightingKeyboard','lighting');
 }
+function beginBrushStroke(){
+  if(brushStroke)return;
+  brushStroke={before:{...state.perKeyColors},seen:new Set()};
+}
+function paintBrushKey(button){
+  if(!brushStroke||!button?.dataset.lightIndex)return;
+  const id=button.dataset.lightIndex;if(brushStroke.seen.has(id))return;brushStroke.seen.add(id);
+  const mode=$('brushMode')?.value;if(mode==='erase'){delete state.perKeyColors[id];button.style.background='';button.style.borderColor='';button.classList.remove('modified');}
+  else{const color=$('customKeyColor').value.toUpperCase();state.perKeyColors[id]=color;button.style.background=color;button.style.borderColor=color;button.classList.add('modified');}
+}
+function finishBrushStroke(){
+  if(!brushStroke)return;
+  if(brushStroke.seen.size){brushUndo.push(brushStroke.before);if(brushUndo.length>30)brushUndo.shift();saveState();}
+  brushStroke=null;
+}
 function addCustomTools() {
   let tools=$('keyColorTools');
   if(tools) return tools;
   tools=document.createElement('div'); tools.id='keyColorTools'; tools.className='key-color-tools';
-  tools.innerHTML=`<div class="key-tools-left"><span class="tool-overline">PER-KEY EDITOR</span><strong id="keyToolsSelection">No key selected</strong><small>Ctrl / Shift + click to select multiple keys</small></div><div class="key-tools-right"><input type="color" id="customKeyColor" value="#55D6BE" aria-label="Selected key colour"><button class="btn btn-outline" id="paintKeys">Set selected</button><button class="btn btn-quiet" id="clearKeys">Clear selected</button><button class="btn btn-primary" id="applyPerKey">Send custom RGB ↗</button></div>`;
-  $('lightingKeyboard').parentElement.parentElement.after(tools);
+  tools.innerHTML=`<div class="key-tools-left"><span class="tool-overline">PER-KEY EDITOR</span><strong id="keyToolsSelection">No key selected</strong><small>Drag across keys to paint or erase. Changes stay local until sent.</small></div><div class="key-tools-right"><input type="color" id="customKeyColor" value="#55D6BE" aria-label="Selected key colour"><select id="brushMode" aria-label="Painting tool"><option value="brush">Brush</option><option value="erase">Eraser</option><option value="select">Select</option></select><button class="btn btn-quiet" id="brushUndo">Undo</button><button class="btn btn-quiet" id="selectAllKeys">All keys</button><button class="btn btn-outline" id="paintKeys">Set selected</button><button class="btn btn-quiet" id="clearKeys">Clear selected</button><button class="btn btn-primary" id="applyPerKey">Send custom RGB ↗</button></div>`;
+  $('lightingKeyboard').parentElement.after(tools);
+  $('brushUndo').addEventListener('click',()=>{const previous=brushUndo.pop();if(previous){state.perKeyColors=previous;saveState();renderKeyboard('lightingKeyboard','lighting');}});
+  $('selectAllKeys').addEventListener('click',()=>{$('brushMode').value='select';state.lightingSelection=keys.map(k=>k.light_index);renderKeyboard('lightingKeyboard','lighting');updateCustomToolsSelection();});
   $('paintKeys').addEventListener('click',()=>{
     if(!state.lightingSelection.length) return toast('Select at least one key first.');
     const color=$('customKeyColor').value.toUpperCase();
@@ -680,6 +734,7 @@ function addCustomTools() {
   $('applyPerKey').addEventListener('click',()=>{
     showRisk('Per-key RGB uses an experimental block-write command. The exact LED layout and command variant have not been verified on this device in this session.', async()=>{
       const colors={}; Object.entries(state.perKeyColors).forEach(([idx,hex])=>{colors[idx]=[0,2,4].map(i=>parseInt(hex.slice(1).slice(i,i+2),16));});
+      await stopHardwareEffect(false);
       await driver.applyPerKey(colors,state.lighting.brightness); toast('Per-key RGB command sent. Check the physical key positions.');
     });
   });
@@ -854,6 +909,13 @@ function renderProfiles() {
 function slug(s){return String(s).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'aula-profile';}
 
 function wireEvents() {
+  let theme='light';try{theme=localStorage.getItem('aula-theme')==='dark'?'dark':'light';}catch{}setTheme(theme);
+  $('themeToggle').addEventListener('click',()=>setTheme(document.documentElement.dataset.theme==='light'?'dark':'light'));
+  document.querySelectorAll('[data-effect-library]').forEach(b=>b.addEventListener('click',()=>setEffectLibrary(b.dataset.effectLibrary)));
+  $('previewOnly').addEventListener('change',()=>{previewOnly=$('previewOnly').checked;if(hardwareEffectRunning&&!screenSyncActive){liveEffectConfig=previewOnly?currentEffectConfig():null;syncDesktopReactiveCapture();}if(previewOnly)startLocalPreview(effectLibrary==='native');else if(effectRaf&&hardwareEffectRunning){cancelAnimationFrame(effectRaf);effectRaf=0;}});
+  setEffectLibrary('native');
+  document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'&&$('page-lighting').classList.contains('active')){e.preventDefault();setEffectLibrary('studio');$('effectSearch').focus();}});
+
   $('screenRefresh')?.addEventListener('click',refreshScreenMonitors);
   $('screenToggle')?.addEventListener('click',()=>toggleScreenSync().catch(e=>toast(e.message,'error')));
   if($('screenMonitor'))refreshScreenMonitors();
@@ -915,7 +977,7 @@ function wireEvents() {
   $('speed').addEventListener('input',e=>{state.lighting.speed=Number(e.target.value);$('speedVal').textContent=`${e.target.value} / 5`;saveState();});
   $('rainbow').addEventListener('change',e=>{state.lighting.rainbow=e.target.checked;saveState();});
   $('directionSeg').addEventListener('click',e=>{const b=e.target.closest('button[data-dir]');if(!b)return;state.lighting.direction=Number(b.dataset.dir);syncLightingUI();saveState();});
-  $('applyLighting').addEventListener('click',async()=>{try{await stopHardwareEffect(false);await driver.applyLighting({mode:state.lighting.mode,rgb:[0,2,4].map(i=>parseInt(state.lighting.color.slice(1).slice(i,i+2),16)),rainbow:state.lighting.rainbow,brightness:state.lighting.brightness,speed:state.lighting.speed,direction:state.lighting.direction});toast('Lighting applied to the keyboard.');}catch(e){log(e.message,'error');toast(e.message,'error');}});
+  $('applyLighting').addEventListener('click',async()=>{try{if(effectLibrary==='studio'){if(hardwareEffectRunning&&!screenSyncActive){liveEffectConfig=previewOnly?currentEffectConfig():null;syncDesktopReactiveCapture();publishDesktopLightingState(true);toast('Studio effect applied.');return;}if(hardwareEffectRunning)await stopHardwareEffect(true);await toggleHardwareEffect();return;}await stopHardwareEffect(false);await driver.applyLighting({mode:state.lighting.mode,rgb:[0,2,4].map(i=>parseInt(state.lighting.color.slice(1).slice(i,i+2),16)),rainbow:state.lighting.rainbow,brightness:state.lighting.brightness,speed:state.lighting.speed,direction:state.lighting.direction});toast('Lighting applied to the keyboard.');}catch(e){log(e.message,'error');toast(e.message,'error');}});
   $('resetLighting').addEventListener('click',async()=>{await stopHardwareEffect(false);state.lighting={...DEFAULT_LIGHT};state.perKeyColors={};state.lightingSelection=[];customEditing=false;$('keyColorTools')?.remove();syncLightingUI();saveState();toast('Lighting preview reset.');});
   $('effectSearch').addEventListener('input',renderQmkEffectCards);
   $('effectCategory').addEventListener('change',renderQmkEffectCards);
@@ -930,7 +992,12 @@ function wireEvents() {
   $('effectColor').addEventListener('input',()=>{if(state.effectLab.preview)renderEffectPreviewFrame(performance.now());});
   window.addEventListener('keydown',capturePreviewTyping);
   window.addEventListener('keyup',capturePreviewTyping);
-  $('openCustom').addEventListener('click',()=>{customEditing=!customEditing;if(customEditing){addCustomTools();toast('Per-key editor ready. Select keys on the keyboard.');}else $('keyColorTools')?.remove();renderKeyboard('lightingKeyboard','lighting');});
+  $('openCustom').addEventListener('click',()=>{customEditing=!customEditing;if(customEditing){addCustomTools();toast('Brush ready. Drag across keys to paint.');}else{finishBrushStroke();$('keyColorTools')?.remove();}renderKeyboard('lightingKeyboard','lighting');});
+  const paintHost=$('lightingKeyboard');
+  paintHost.addEventListener('pointerdown',e=>{if(!customEditing||$('brushMode')?.value==='select'||e.button!==0)return;const key=e.target.closest('[data-light-index]');if(!key)return;e.preventDefault();beginBrushStroke();paintHost.setPointerCapture(e.pointerId);paintBrushKey(key);});
+  paintHost.addEventListener('pointermove',e=>{if(!brushStroke)return;const key=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-light-index]');if(key&&paintHost.contains(key))paintBrushKey(key);});
+  for(const event of ['pointerup','pointercancel','lostpointercapture'])paintHost.addEventListener(event,finishBrushStroke);
+  window.addEventListener('blur',finishBrushStroke);
   document.querySelectorAll('.layer-segment button').forEach(b=>b.addEventListener('click',()=>setSelectedLayer(b.dataset.layer)));
   $('actionType').addEventListener('change',syncActionFields);
   $('saveAction').addEventListener('click',()=>{
